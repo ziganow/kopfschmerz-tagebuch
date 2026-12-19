@@ -1,6 +1,6 @@
 /**
  * Multilingual UI strings for DE / EN.
- * Access via useI18n().tr() or pickLocale() + translations object.
+ * Access via useI18n().tr() or useTranslations().t(key).
  */
 
 import { type Locale } from "./types";
@@ -38,6 +38,13 @@ export const TRANSLATIONS = {
     "profile.language": "Sprache",
     "profile.logout": "Abmelden",
 
+    // Navigation
+    "nav.now": "Jetzt",
+    "nav.history": "Verlauf",
+    "nav.diary": "Tagebuch",
+    "nav.analytics": "Auswertung",
+    "nav.more": "Mehr",
+
     // Pain Tracking
     "pain.title": "Kopfschmerz",
     "pain.startEpisode": "Episode starten",
@@ -65,6 +72,14 @@ export const TRANSLATIONS = {
     "prophylaxis.addInjection": "Injektion hinzufügen",
     "prophylaxis.example": "z. B. Aimovig (Erenumab)",
     "prophylaxis.exampleDose": "z. B. 70 mg oder 140 mg",
+    "prophylaxis.delete": "Diese Langzeit-Prophylaxe inkl. aller dokumentierten Gaben löschen?",
+    "prophylaxis.today": "Heute fällig",
+    "prophylaxis.close": "Schließen",
+    "prophylaxis.logInjection": "Spritze eintragen",
+    "prophylaxis.settings": "EINSTELLUNGEN",
+    "prophylaxis.addTherapy": "Therapie hinzufügen",
+    "prophylaxis.saving": "Speichert…",
+    "prophylaxis.save": "Langzeit-Prophylaxe speichern",
 
     // Cannabis & Acute Treatment
     "cannabis.title": "Cannabis / CBD",
@@ -91,29 +106,76 @@ export const TRANSLATIONS = {
     "doctor.doctorAccess": "Arzt-Zugriffe",
     "doctor.diaryAccess": "Tagebuch",
 
-    // Diary & History
-    "diary.title": "Tagebuch",
-    "diary.today": "Heute",
-    "diary.thisWeek": "Diese Woche",
-    "diary.thisMonth": "Dieser Monat",
-    "diary.list": "Liste",
-    "diary.calendar": "Kalender",
-    "diary.year": "Jahr",
+    // History & Episodes
+    "history.title": "Verlauf & Nachtragen",
+    "history.desc": "Monats-, Wochen-, Tages- und Listenansicht (umschaltbar in den Einstellungen).",
+    "history.edit": "Episode bearbeiten",
+    "history.delete": "Episode löschen",
+    "history.deleteEvent": "Begleitinfo löschen",
+    "history.confirmDelete": "Diese Kopfschmerz-Episode wirklich löschen?",
+    "history.addPast": "Vergangene Attacke nachtragen",
+    "history.noEpisodes": "Keine Episoden",
 
-    // Settings
-    "settings.title": "Einstellungen",
-    "settings.theme": "Design",
-    "settings.light": "Hell",
-    "settings.dark": "Dunkel",
-    "settings.system": "System",
-    "settings.language": "Sprache",
-    "settings.notifications": "Benachrichtigungen",
-    "settings.privacy": "Datenschutz",
+    // Timeline & Analytics View
+    "timeline.title": "Auswertung",
+    "timeline.loadError": "Daten konnten nicht geladen werden.",
+    "timeline.error": "Fehler beim Laden.",
+    "timeline.unknown": "Unbekannt",
+    "timeline.exportPDF": "PDF-Bericht exportieren (+ KI)",
+    "timeline.exportPDFSimple": "PDF-Bericht exportieren",
+    "timeline.allTypes": "Alle Arten",
+    "timeline.migraine": "Migräne (inkl. Aura)",
+    "timeline.headache": "Normaler Kopfschmerz",
+    "timeline.cluster": "Cluster",
+    "timeline.migraineDays": "Migränetage (MMD)",
+    "timeline.headacheDays": "Normale KS-Tage",
+    "timeline.clusterDays": "Cluster-Tage",
+    "timeline.painDays": "Kopfschmerztage",
+    "timeline.previous": "Nach links verschieben",
+    "timeline.earlierRange": "Früherer Ausschnitt",
+    "timeline.next": "Nach rechts verschieben",
+    "timeline.laterRange": "Späterer Ausschnitt",
+    "timeline.yearView": "Jahresübersicht",
+    "timeline.monthView": "Monatsansicht",
+    "timeline.weekView": "Wochenansicht",
+
+    // Quick Log
+    "quicklog.started": "Kopfschmerz-Episode gestartet (inkl. Wetter & Standort).",
+    "quicklog.startError": "Fehler beim Starten.",
+    "quicklog.symptomsUpdated": "Begleitsymptome & Beeinträchtigung aktualisiert.",
+    "quicklog.ended": "Kopfschmerzen beendet – Episode im Verlauf gesichert.",
+    "quicklog.locating": "Standort & aktuelles Wetter werden ermittelt…",
+    "quicklog.noLocation": "Kein Standort gesetzt (Standard-Ort kann in den Einstellungen hinterlegt werden)",
+    "quicklog.warning72h": "Hinweis: Kopfschmerz dauert bereits über 72 Stunden an",
+    "quicklog.startStop": "Start / Stop",
+    "quicklog.severity": "Schmerzstärke",
+    "quicklog.location": "Standort",
+    "quicklog.weather": "Wetter",
+    "quicklog.altitude": "Höhe ü. NN",
+    "quicklog.pressure": "Luftdruck",
 
     // Activity Log
     "log.allActivities": "Alle Aktivitäten",
     "log.total": "Insgesamt",
     "log.type": "Typ",
+    "log.device": "Gerät / Browser",
+    "log.share": "Freigabe",
+    "log.label": "Bezeichnung",
+    "log.from": "Betrachtet ab",
+    "log.to": "Betrachtet bis",
+    "log.episodesShown": "Angezeigte Episoden",
+    "log.episodesInPDF": "Episoden im PDF",
+    "log.painDays": "Kopfschmerzstage",
+    "log.acuteMedDays": "Akutmedikationstage",
+    "log.pdfSize": "PDF-Größe",
+    "log.accessNumber": "Zugriff Nr.",
+    "log.rangeLimited": "Zeitraum-Limit",
+    "log.expiresAt": "Gültig bis",
+    "log.severity": "Schweregrad",
+    "log.ipAddress": "IP-Adresse",
+    "log.userAgent": "Browser",
+    "log.doctor": "Arzt-Zugriffe",
+    "log.diary": "Tagebuch",
 
     // Errors & Messages
     "error.loadingFailed": "Laden fehlgeschlagen",
@@ -121,11 +183,29 @@ export const TRANSLATIONS = {
     "error.unauthorized": "Nicht berechtigt",
     "error.notFound": "Nicht gefunden",
     "error.tryAgain": "Erneut versuchen",
+    "error.networkError": "Netzwerkfehler",
+    "error.validationError": "Validierungsfehler",
 
     // Help & Documentation
     "help.view": "Hilfe anzeigen",
     "help.documentation": "Dokumentation",
     "help.guide": "Benutzerhandbuch",
+
+    // Settings & Preferences
+    "settings.appearance": "Erscheinungsbild",
+    "settings.theme": "Design",
+    "settings.light": "Hell",
+    "settings.dark": "Dunkel",
+    "settings.system": "System",
+    "settings.language": "Sprache",
+    "settings.notifications": "Benachrichtigungen",
+    "settings.privacy": "Datenschutz",
+    "settings.historyMode": "Verlauf-Ansicht",
+    "settings.list": "Liste",
+    "settings.diary": "Tagebuch",
+    "settings.calendar": "Kalender",
+    "settings.defaultLocation": "Standard-Ort",
+    "settings.currentPassword": "Aktuelles Passwort",
   },
   en: {
     // Common UI
@@ -157,6 +237,13 @@ export const TRANSLATIONS = {
     "profile.language": "Language",
     "profile.logout": "Logout",
 
+    // Navigation
+    "nav.now": "Now",
+    "nav.history": "History",
+    "nav.diary": "Diary",
+    "nav.analytics": "Analytics",
+    "nav.more": "More",
+
     // Pain Tracking
     "pain.title": "Headache",
     "pain.startEpisode": "Start Episode",
@@ -184,6 +271,14 @@ export const TRANSLATIONS = {
     "prophylaxis.addInjection": "Add Injection",
     "prophylaxis.example": "e.g. Aimovig (Erenumab)",
     "prophylaxis.exampleDose": "e.g. 70 mg or 140 mg",
+    "prophylaxis.delete": "Delete this long-term prophylaxis and all doses?",
+    "prophylaxis.today": "Due Today",
+    "prophylaxis.close": "Close",
+    "prophylaxis.logInjection": "Log Injection",
+    "prophylaxis.settings": "SETTINGS",
+    "prophylaxis.addTherapy": "Add Therapy",
+    "prophylaxis.saving": "Saving…",
+    "prophylaxis.save": "Save Long-Term Prophylaxis",
 
     // Cannabis & Acute Treatment
     "cannabis.title": "Cannabis / CBD",
@@ -210,29 +305,76 @@ export const TRANSLATIONS = {
     "doctor.doctorAccess": "Doctor Access",
     "doctor.diaryAccess": "Diary",
 
-    // Diary & History
-    "diary.title": "Diary",
-    "diary.today": "Today",
-    "diary.thisWeek": "This Week",
-    "diary.thisMonth": "This Month",
-    "diary.list": "List",
-    "diary.calendar": "Calendar",
-    "diary.year": "Year",
+    // History & Episodes
+    "history.title": "History & Log",
+    "history.desc": "Month, week, day and list views (switchable in settings).",
+    "history.edit": "Edit Episode",
+    "history.delete": "Delete Episode",
+    "history.deleteEvent": "Delete Event",
+    "history.confirmDelete": "Really delete this headache episode?",
+    "history.addPast": "Log Past Attack",
+    "history.noEpisodes": "No Episodes",
 
-    // Settings
-    "settings.title": "Settings",
-    "settings.theme": "Theme",
-    "settings.light": "Light",
-    "settings.dark": "Dark",
-    "settings.system": "System",
-    "settings.language": "Language",
-    "settings.notifications": "Notifications",
-    "settings.privacy": "Privacy",
+    // Timeline & Analytics View
+    "timeline.title": "Analytics",
+    "timeline.loadError": "Data could not be loaded.",
+    "timeline.error": "Loading error.",
+    "timeline.unknown": "Unknown",
+    "timeline.exportPDF": "Export PDF Report (+ AI)",
+    "timeline.exportPDFSimple": "Export PDF Report",
+    "timeline.allTypes": "All Types",
+    "timeline.migraine": "Migraine (incl. Aura)",
+    "timeline.headache": "Regular Headache",
+    "timeline.cluster": "Cluster",
+    "timeline.migraineDays": "Migraine Days (MMD)",
+    "timeline.headacheDays": "Normal Headache Days",
+    "timeline.clusterDays": "Cluster Days",
+    "timeline.painDays": "Pain Days",
+    "timeline.previous": "Shift Left",
+    "timeline.earlierRange": "Earlier Range",
+    "timeline.next": "Shift Right",
+    "timeline.laterRange": "Later Range",
+    "timeline.yearView": "Year View",
+    "timeline.monthView": "Month View",
+    "timeline.weekView": "Week View",
+
+    // Quick Log
+    "quicklog.started": "Headache episode started (incl. weather & location).",
+    "quicklog.startError": "Error starting episode.",
+    "quicklog.symptomsUpdated": "Symptoms & impairment updated.",
+    "quicklog.ended": "Headache ended – episode saved.",
+    "quicklog.locating": "Determining location & current weather…",
+    "quicklog.noLocation": "No location set (set default location in settings)",
+    "quicklog.warning72h": "Warning: Headache has lasted over 72 hours",
+    "quicklog.startStop": "Start / Stop",
+    "quicklog.severity": "Pain Intensity",
+    "quicklog.location": "Location",
+    "quicklog.weather": "Weather",
+    "quicklog.altitude": "Altitude (m ASL)",
+    "quicklog.pressure": "Air Pressure",
 
     // Activity Log
     "log.allActivities": "All Activities",
     "log.total": "Total",
     "log.type": "Type",
+    "log.device": "Device / Browser",
+    "log.share": "Share",
+    "log.label": "Label",
+    "log.from": "Viewed from",
+    "log.to": "Viewed to",
+    "log.episodesShown": "Episodes Shown",
+    "log.episodesInPDF": "Episodes in PDF",
+    "log.painDays": "Headache Days",
+    "log.acuteMedDays": "Acute Medication Days",
+    "log.pdfSize": "PDF Size",
+    "log.accessNumber": "Access #",
+    "log.rangeLimited": "Range Limited",
+    "log.expiresAt": "Expires At",
+    "log.severity": "Severity",
+    "log.ipAddress": "IP Address",
+    "log.userAgent": "Browser",
+    "log.doctor": "Doctor Access",
+    "log.diary": "Diary",
 
     // Errors & Messages
     "error.loadingFailed": "Loading failed",
@@ -240,11 +382,29 @@ export const TRANSLATIONS = {
     "error.unauthorized": "Unauthorized",
     "error.notFound": "Not found",
     "error.tryAgain": "Try again",
+    "error.networkError": "Network error",
+    "error.validationError": "Validation error",
 
     // Help & Documentation
     "help.view": "View Help",
     "help.documentation": "Documentation",
     "help.guide": "User Guide",
+
+    // Settings & Preferences
+    "settings.appearance": "Appearance",
+    "settings.theme": "Theme",
+    "settings.light": "Light",
+    "settings.dark": "Dark",
+    "settings.system": "System",
+    "settings.language": "Language",
+    "settings.notifications": "Notifications",
+    "settings.privacy": "Privacy",
+    "settings.historyMode": "History View",
+    "settings.list": "List",
+    "settings.diary": "Diary",
+    "settings.calendar": "Calendar",
+    "settings.defaultLocation": "Default Location",
+    "settings.currentPassword": "Current Password",
   },
 } as const;
 
