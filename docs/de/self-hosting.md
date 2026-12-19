@@ -1,6 +1,8 @@
-# Betrieb, Docker, Mac mini & Tailscale
+# Betrieb, Docker & Tailscale (OS-unabhängig)
 
-Das Kopfschmerztagebuch gehört vollständig dir: App und **PostgreSQL-16-Datenbank** laufen als leichtgewichtiger Container-Stack auf deinem eigenen MacBook, Mac mini oder Linux-Server — ohne Drittanbieter-Cloud, ohne Abogebühren und ohne ungeschützte Datenbank-Ports im Internet.
+Das Kopfschmerztagebuch gehört vollständig dir: App und **PostgreSQL-16-Datenbank** laufen als leichtgewichtiger Container-Stack auf deinem eigenen Computer (Linux, macOS, Windows) oder Heimserver — ohne Drittanbieter-Cloud, ohne Abogebühren und ohne ungeschützte Datenbank-Ports im Internet.
+
+Für weltweiten Zugriff von überall (iPhone, Tablet, andere Geräte) nutzen wir **Tailscale** — ein sicheres, privates Mesh-Netzwerk ohne Komplexität von klassischen VPN-Setups.
 
 ---
 
@@ -22,9 +24,9 @@ flowchart TB
 
 ---
 
-## 2. Lokale Entwicklung & Test auf dem MacBook (OrbStack)
+## 2. Lokale Entwicklung & Test (Docker Desktop / OrbStack / Colima)
 
-Voraussetzung: **OrbStack** (oder Docker) läuft auf dem MacBook.
+**Voraussetzung:** Docker läuft auf deinem Entwicklungs-Computer (egal ob Linux, macOS oder Windows).
 
 ```bash
 # PostgreSQL 16 + App-Container bauen & starten
@@ -32,35 +34,46 @@ docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 Danach ist die App erreichbar unter:
-- **`https://kopfschmerz.orb.local`** *(automatisches OrbStack-HTTPS — ideal zum Testen von GPS-Geolocation und iPhone-PWA)*
-- **`http://localhost:3000`**
+- **`http://localhost:3000`** — Lokaler Zugriff nur von diesem Computer
+- **`https://kopfschmerz.orb.local`** — (nur OrbStack) Automatisches HTTPS für iOS-PWA-Tests
 
 Tabellen werden beim ersten Start automatisch angelegt; beim ersten Browser-Aufruf erstellst du einmalig das Admin-Konto.
 
 ---
 
-## 3. Produktivbetrieb auf dem Mac mini (Headless ohne Login)
+## 3. Produktivbetrieb mit Tailscale (Weltweiter Zugriff von überall)
 
 ### Schritt A: Tailscale einmalig vorbereiten
-1. Aktiviere in der Tailscale Admin Console unter **DNS** die Optionen **MagicDNS** und **HTTPS Certificates**.
-2. Erlaube in den Tailscale ACLs **Funnel** für das Tag `tag:container` (falls du den Arzt-Link extern ohne Tailscale auf Arzt-Seite nutzbar machen möchtest).
-3. Erstelle einen wiederverwendbaren **Auth Key** mit dem Tag `tag:container`.
 
-### Schritt B: Projekt auf den Mac mini übertragen
+Tailscale ist ein privates Mesh-Netzwerk, das es deinen Geräten (iPhone, Laptop, Heimserver) ermöglicht, sich sicher zu verbinden — ohne Router-Konfiguration oder dynamische IP-Probleme.
+
+1. Registriere dich kostenlos auf https://tailscale.com und installiere Tailscale auf deinen Geräten:
+   - **iPhone / iPad:** App aus dem App Store
+   - **macOS / Linux / Windows:** Installer von tailscale.com
+   - **Heimserver:** Tailscale über Package Manager oder Docker
+
+2. Aktiviere in der **Tailscale Admin Console** (https://login.tailscale.com/admin):
+   - **DNS:** Schalte **MagicDNS** und **HTTPS Certificates** an
+   - **ACLs:** Erlaube **Funnel** für das Tag `tag:container` (falls Ärzte extern auf Freigabe-Links zugreifen sollen)
+   - **Auth Keys:** Erstelle einen wiederverwendbaren Auth Key mit Tag `tag:container`
+
+### Schritt B: Projekt auf den Produktiv-Server übertragen
+
 ```bash
 # Falls schon lokale Daten existieren, zuerst ein sauberes SQL-Backup erzeugen:
 ./deploy/backup-db.sh
 
-# Zielordner auf dem Mac mini anlegen:
+# Zielordner auf deinem Server anlegen (Linux/macOS):
 sudo mkdir -p /opt/kopfschmerz
-sudo chown "$USER":staff /opt/kopfschmerz
+sudo chown "$USER" /opt/kopfschmerz
 
 # Projektdateien übertragen (pgdata niemals live blind kopieren — immer SQL-Dump nutzen!):
 rsync -av --exclude node_modules --exclude .next --exclude pgdata --exclude tailscale-state \
-  ./ <macmini-user>@<macmini-host>:/opt/kopfschmerz/
+  ./ <user>@<server>:/opt/kopfschmerz/
 ```
 
 ### Schritt C: `.env` konfigurieren & Stack starten
+
 ```bash
 cd /opt/kopfschmerz
 cp .env.example .env
@@ -68,10 +81,10 @@ cp .env.example .env
 
 Trage in `.env` sichere Werte ein:
 - `POSTGRES_PASSWORD` — starkes Datenbankpasswort
-- `SESSION_SECRET` — zufälliger 64-Zeichen-Hex-String (`openssl rand -hex 32`)
-- `TS_AUTHKEY` — dein Tailscale Auth Key (`tag:container`)
-- `TS_HOSTNAME=kopf`
-- `APP_ORIGIN=https://kopf.nutria-hamlet.ts.net`
+- `SESSION_SECRET` — zufälliger 64-Zeichen-Hex-String: `openssl rand -hex 32`
+- `TS_AUTHKEY` — dein Tailscale Auth Key (von der Admin Console)
+- `TS_HOSTNAME=kopf` — wird zu `https://kopf.{your-tailnet}.ts.net`
+- `APP_ORIGIN=https://kopf.{your-tailnet}.ts.net`
 - `SECURE_COOKIES=true`
 
 Stack bauen und starten:
@@ -79,9 +92,37 @@ Stack bauen und starten:
 docker compose up -d --build
 ```
 
-### Schritt D: Headless-Systemdienst ohne macOS-GUI-Login (LaunchDaemon)
-Klassisches Docker Desktop startet unter macOS erst nach einer grafischen Benutzeranmeldung. Für echten **24/7-Headless-Betrieb** auf dem Mac mini nach Stromausfall oder Neustart richtest du **OrbStack** (oder Colima) über den mitgelieferten `LaunchDaemon` ein:
+Die App ist dann erreichbar unter `https://kopf.{your-tailnet}.ts.net` von all deinen Tailscale-verbundenen Geräten.
 
+### Schritt D: Automatisches Starten nach Neustart (systemd / Cron / LaunchDaemon)
+
+Damit die App nach einem Neustart oder Stromausfall automatisch startet, hast du mehrere Optionen:
+
+**Linux (systemd):**
+```bash
+sudo cat > /etc/systemd/system/kopfschmerz.service << 'EOF'
+[Unit]
+Description=Kopfschmerztagebuch (Docker Compose)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/kopfschmerz
+ExecStart=/usr/bin/docker compose up
+ExecStop=/usr/bin/docker compose down
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable kopfschmerz
+sudo systemctl start kopfschmerz
+```
+
+**macOS (LaunchDaemon):**
 ```bash
 chmod +x /opt/kopfschmerz/deploy/start-headless.sh /opt/kopfschmerz/deploy/backup-db.sh
 
@@ -93,6 +134,9 @@ sudo chown root:wheel /Library/LaunchDaemons/com.kopfschmerz.docker.plist
 sudo chmod 644 /Library/LaunchDaemons/com.kopfschmerz.docker.plist
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.kopfschmerz.docker.plist
 ```
+
+**Windows (Task Scheduler / Docker Desktop):**
+Docker Desktop für Windows hat bereits Autostart-Optionen in den Einstellungen. Stelle dort sicher, dass Docker beim Hochfahren startet.
 
 ---
 

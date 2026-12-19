@@ -1,6 +1,8 @@
-# Self-Hosting, Docker, Mac mini & Tailscale
+# Self-Hosting, Docker & Tailscale (OS-Independent)
 
-Headache Diary belongs completely to you: the Next.js 15 app and **PostgreSQL 16** database run as a compact container stack on your own MacBook, Mac mini, or Linux server — with no third-party cloud storage, no subscription fees, and no exposed database ports.
+Headache Diary belongs completely to you: the Next.js 15 app and **PostgreSQL 16** database run as a compact container stack on your own computer (Linux, macOS, Windows) or home server — with no third-party cloud storage, no subscription fees, and no exposed database ports.
+
+For worldwide access from anywhere (iPhone, tablets, other devices), we use **Tailscale** — a secure, private mesh network without traditional VPN complexity.
 
 ---
 
@@ -22,9 +24,9 @@ flowchart TB
 
 ---
 
-## 2. Local Development & Testing on MacBook (OrbStack)
+## 2. Local Development & Testing (Docker Desktop / OrbStack / Colima)
 
-Prerequisite: **OrbStack** (or Docker) running locally.
+**Prerequisite:** Docker is running on your development machine (Linux, macOS, or Windows).
 
 ```bash
 # Build & launch PostgreSQL 16 + App containers
@@ -32,35 +34,46 @@ docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 The app is then reachable at:
-- **`https://kopfschmerz.orb.local`** *(automatic OrbStack HTTPS — ideal for testing GPS geolocation and iPhone PWA)*
-- **`http://localhost:3000`**
+- **`http://localhost:3000`** — Local access from this computer only
+- **`https://kopfschmerz.orb.local`** — (OrbStack only) Automatic HTTPS for iOS PWA testing
 
 Database tables initialize automatically on first boot; visit the URL once to create your Admin account.
 
 ---
 
-## 3. Production on Mac mini (Headless Without Login)
+## 3. Production with Tailscale (Worldwide Access From Anywhere)
 
 ### Step A: Prepare Tailscale Once
-1. In the Tailscale Admin Console under **DNS**, enable **MagicDNS** and **HTTPS Certificates**.
-2. In your Tailscale ACLs, allow **Funnel** for `tag:container` (if you want physicians to open Doctor Portal links from clinic browsers without installing Tailscale).
-3. Generate a reusable **Auth Key** tagged with `tag:container`.
 
-### Step B: Transfer Project to the Mac mini
+Tailscale is a private mesh network that enables your devices (iPhone, laptop, home server) to connect securely — without router configuration or dynamic IP hassles.
+
+1. Sign up for free at https://tailscale.com and install Tailscale on your devices:
+   - **iPhone / iPad:** Download from the App Store
+   - **macOS / Linux / Windows:** Installer from tailscale.com
+   - **Home Server:** Tailscale via package manager or Docker
+
+2. In the **Tailscale Admin Console** (https://login.tailscale.com/admin):
+   - **DNS:** Enable **MagicDNS** and **HTTPS Certificates**
+   - **ACLs:** Allow **Funnel** for `tag:container` (if physicians should access share links externally)
+   - **Auth Keys:** Create a reusable Auth Key tagged with `tag:container`
+
+### Step B: Transfer Project to Your Production Server
+
 ```bash
 # If local data already exists, take a clean SQL dump first:
 ./deploy/backup-db.sh
 
-# Create target directory on the Mac mini:
+# Create target directory on your server (Linux/macOS):
 sudo mkdir -p /opt/kopfschmerz
-sudo chown "$USER":staff /opt/kopfschmerz
+sudo chown "$USER" /opt/kopfschmerz
 
 # Sync project files (never blind-copy live pgdata — always use SQL dumps!):
 rsync -av --exclude node_modules --exclude .next --exclude pgdata --exclude tailscale-state \
-  ./ <macmini-user>@<macmini-host>:/opt/kopfschmerz/
+  ./ <user>@<server>:/opt/kopfschmerz/
 ```
 
 ### Step C: Configure `.env` & Start the Stack
+
 ```bash
 cd /opt/kopfschmerz
 cp .env.example .env
@@ -68,10 +81,10 @@ cp .env.example .env
 
 Populate `.env` with strong secrets:
 - `POSTGRES_PASSWORD` — strong database password
-- `SESSION_SECRET` — random 64-character hex secret (`openssl rand -hex 32`)
-- `TS_AUTHKEY` — your Tailscale Auth Key (`tag:container`)
-- `TS_HOSTNAME=kopf`
-- `APP_ORIGIN=https://kopf.nutria-hamlet.ts.net`
+- `SESSION_SECRET` — random 64-character hex secret: `openssl rand -hex 32`
+- `TS_AUTHKEY` — your Tailscale Auth Key (from Admin Console)
+- `TS_HOSTNAME=kopf` — becomes `https://kopf.{your-tailnet}.ts.net`
+- `APP_ORIGIN=https://kopf.{your-tailnet}.ts.net`
 - `SECURE_COOKIES=true`
 
 Build and start the stack:
@@ -79,9 +92,37 @@ Build and start the stack:
 docker compose up -d --build
 ```
 
-### Step D: Headless Boot Service Without macOS GUI Login (`LaunchDaemon`)
-Traditional Docker Desktop requires a macOS desktop GUI login before starting. For true **24/7 headless startup** on a Mac mini after power outages or reboots, run **OrbStack** (or Colima) via the included `LaunchDaemon`:
+The app is then reachable at `https://kopf.{your-tailnet}.ts.net` from all your Tailscale-connected devices.
 
+### Step D: Automatic Startup After Reboot (systemd / Cron / LaunchDaemon)
+
+To ensure the app auto-starts after a reboot or power failure, choose your OS:
+
+**Linux (systemd):**
+```bash
+sudo cat > /etc/systemd/system/kopfschmerz.service << 'EOF'
+[Unit]
+Description=Kopfschmerztagebuch (Docker Compose)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/kopfschmerz
+ExecStart=/usr/bin/docker compose up
+ExecStop=/usr/bin/docker compose down
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable kopfschmerz
+sudo systemctl start kopfschmerz
+```
+
+**macOS (LaunchDaemon):**
 ```bash
 chmod +x /opt/kopfschmerz/deploy/start-headless.sh /opt/kopfschmerz/deploy/backup-db.sh
 
@@ -93,6 +134,9 @@ sudo chown root:wheel /Library/LaunchDaemons/com.kopfschmerz.docker.plist
 sudo chmod 644 /Library/LaunchDaemons/com.kopfschmerz.docker.plist
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.kopfschmerz.docker.plist
 ```
+
+**Windows (Task Scheduler / Docker Desktop):**
+Docker Desktop for Windows already has auto-start options in Settings. Ensure Docker starts on boot there.
 
 ---
 
