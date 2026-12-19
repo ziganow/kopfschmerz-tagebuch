@@ -1,3 +1,5 @@
+"use client";
+
 import { Sun, Moon, Monitor } from "lucide-react";
 import {
   createContext,
