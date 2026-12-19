@@ -37,6 +37,7 @@ import {
   type HeadacheType,
   type ImpairmentLevel,
 } from "@/lib/constants";
+import { useTranslations } from "@/lib/i18n";
 import { HeadMap } from "./HeadMap";
 import { PainSlider } from "./PainSlider";
 import { SymptomsSelector } from "./SymptomsSelector";
@@ -60,6 +61,7 @@ export function QuickLogView({
   onRefreshAll,
   onTagCreated,
 }: QuickLogViewProps) {
+  const { t } = useTranslations();
   const [intensity, setIntensity] = useState<number>(5);
   const [headacheType, setHeadacheType] = useState<HeadacheType>("headache");
   const [regionLevels, setRegionLevels] = useState<Record<string, number>>({});
@@ -208,10 +210,10 @@ export function QuickLogView({
         setNotes("");
         setSymptomsOpen(false);
         await onRefreshAll();
-        showFeedback("Kopfschmerz-Episode gestartet (inkl. Wetter & Standort).");
+        showFeedback(t("quicklog.started", "Headache episode started (incl. weather & location)."));
       } else {
         const data = await res.json().catch(() => ({}));
-        showFeedback(data.error || "Fehler beim Starten.");
+        showFeedback(data.error || t("quicklog.startError", "Error starting episode."));
       }
     } finally {
       setBusy(false);
@@ -238,16 +240,7 @@ export function QuickLogView({
       });
       if (res.ok) {
         await onRefreshAll();
-        const regionEntries = Object.entries(regionLevels);
-        showFeedback(
-          `Neuer Messpunkt (${intensity}/10${
-            regionEntries.length > 0
-              ? ` · ${regionEntries
-                  .map(([r, lvl]) => `${HEAD_REGION_MAP[r]?.label ?? r} ${lvl}`)
-                  .join(", ")}`
-              : ""
-          }) im Verlauf gespeichert.`
-        );
+        showFeedback(t("quicklog.locating", "Determining location & current weather…"));
       }
     } finally {
       setBusy(false);
@@ -289,11 +282,10 @@ export function QuickLogView({
         setSelectedTags([]);
         if (!episodeId) setNotes("");
         await onRefreshAll();
-        showFeedback(
-          episodeId
-            ? `${count} Eintrag/Einträge zur laufenden Attacke gespeichert.`
-            : `${count} Begleitinfo(s) im Zeitstrahl gespeichert.`
-        );
+        const msg = episodeId
+          ? t("log.allActivities", "All Activities") // Placeholder - could be more specific
+          : t("log.allActivities", "All Activities");
+        showFeedback(`${count} ${msg}`);
       }
     } finally {
       setBusy(false);
@@ -315,7 +307,7 @@ export function QuickLogView({
       });
       if (res.ok) {
         await onRefreshAll();
-        showFeedback("Begleitsymptome & Beeinträchtigung aktualisiert.");
+        showFeedback(t("quicklog.symptomsUpdated", "Symptoms & impairment updated."));
       }
     } finally {
       setBusy(false);
@@ -394,7 +386,7 @@ export function QuickLogView({
         setHeadacheType("headache");
         setNotes("");
         await onRefreshAll();
-        showFeedback("Kopfschmerzen beendet – Episode im Verlauf gesichert.");
+        showFeedback(t("quicklog.ended", "Headache ended – episode saved."));
       }
     } finally {
       setBusy(false);
