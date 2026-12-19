@@ -336,13 +336,13 @@ export function HistoryView({
         <div>
           <h2 className="text-lg font-bold">
             {historyMode === "diary"
-              ? "Kopfschmerz-Tagebuch"
-              : "Verlauf & Nachtragen"}
+              ? t("history.diaryTitle")
+              : t("history.title")}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
             {historyMode === "diary"
-              ? "Monats-, Wochen-, Tages- und Listenansicht (umschaltbar in den Einstellungen)."
-              : "Alle Kopfschmerz-Attacken und Begleitinfos – nachträglich anpassbar inkl. Zwischen-Level & Medikamenten."}
+              ? t("history.diaryDesc")
+              : t("history.historyDesc")}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -352,7 +352,7 @@ export function HistoryView({
             className="rounded-xl px-4 py-2.5 text-xs font-semibold bg-[var(--brand)] text-slate-950 hover:opacity-95 transition flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
-            <span>Attacke nachtragen</span>
+            <span>{t("history.addAttack")}</span>
           </button>
           <ViewHelpButton view="history" />
         </div>
@@ -379,7 +379,7 @@ export function HistoryView({
         <>
           {episodes.length === 0 ? (
         <div className="card p-8 text-center text-sm text-[var(--text-muted)]">
-          Noch keine Kopfschmerz-Episoden erfasst. Starte unter <strong>Jetzt</strong> oder trage eine vergangene Attacke nach.
+          {t("history.noEpisodesFound")}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -421,7 +421,7 @@ export function HistoryView({
                         })()}
                         {isOngoing ? (
                           <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40">
-                            Läuft noch
+                            {t("history.ongoing")}
                           </span>
                         ) : (
                           <span className="text-xs font-normal text-[var(--text-muted)] flex items-center gap-1">
@@ -456,7 +456,7 @@ export function HistoryView({
                       type="button"
                       onClick={() => openEditDialog(ep)}
                       className="rounded-lg p-2 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] transition"
-                      aria-label="Episode bearbeiten"
+                      aria-label={t("history.edit")}
                     >
                       <Edit3 className="w-4 h-4" />
                     </button>
@@ -464,7 +464,7 @@ export function HistoryView({
                       type="button"
                       onClick={() => handleDeleteEpisode(ep.id)}
                       className="rounded-lg p-2 text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10 transition"
-                      aria-label="Episode löschen"
+                      aria-label={t("history.delete")}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

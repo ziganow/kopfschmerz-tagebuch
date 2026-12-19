@@ -2555,7 +2555,7 @@ export function TimelineChart({
                         }`}
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
-                        <span>{isSelected ? "Zoom aktiv" : "Detail-Zoom"}</span>
+                        <span>{isSelected ? t("analytics.zoomActive") : t("analytics.detailZoom")}</span>
                       </button>
                     </div>
 

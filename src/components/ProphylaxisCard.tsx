@@ -416,7 +416,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
             </div>
             <div>
               <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                Therapie-Art
+                {t("prophylaxis.therapyType")}
               </label>
               <select
                 value={category}
@@ -432,7 +432,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
             </div>
             <div>
               <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                Dosierung
+                {t("prophylaxis.dosage")}
               </label>
               <input
                 type="text"
@@ -445,7 +445,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                  Intervall (Tage)
+                  {t("prophylaxis.interval")}
                 </label>
                 <input
                   type="number"
@@ -458,7 +458,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
               </div>
               <div>
                 <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                  Rhythmus-Text
+                  {t("prophylaxis.rhythm")}
                 </label>
                 <input
                   type="text"
@@ -471,7 +471,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
             </div>
             <div>
               <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                Therapiebeginn
+                {t("prophylaxis.startDate")}
               </label>
               <input
                 type="date"
@@ -483,7 +483,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
             </div>
             <div>
               <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                Notiz / Verordnung (optional)
+                {t("prophylaxis.notes")}
               </label>
               <input
                 type="text"
@@ -502,7 +502,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
               onChange={(e) => setLogInitialDose(e.target.checked)}
               className="accent-[var(--brand)]"
             />
-            <span>Erste Spritze / Start-Dosis direkt am Startdatum mit dokumentieren</span>
+            <span>{t("prophylaxis.logInitial")}</span>
           </label>
 
           <button
@@ -523,7 +523,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
 
       {/* Liste der Langzeit-Therapien */}
       {loading ? (
-        <div className="text-xs text-[var(--text-muted)]">Lade Langzeit-Therapien…</div>
+        <div className="text-xs text-[var(--text-muted)]">{t("prophylaxis.loading")}</div>
       ) : plans.length === 0 ? (
         <div className="rounded-xl p-4 bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text-muted)]">
           Noch keine Langzeit-Prophylaxe hinterlegt. Klicke oben auf <strong>„Therapie hinzufügen“</strong>, um z. B. eine monatliche <strong>Aimovig-Spritze</strong> anzulegen.
@@ -562,7 +562,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                             : "bg-slate-500/20 text-[var(--text-muted)]"
                         }`}
                       >
-                        {active ? "Aktiv" : `Beendet (${plan.endedAt})`}
+                        {active ? t("prophylaxis.active") : `${t("prophylaxis.ended")} (${plan.endedAt})`}
                       </span>
                       {active && plan.daysUntilDue != null && (
                         <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-teal-500/15 border border-teal-500/35 text-teal-300 inline-flex items-center gap-1">
@@ -595,7 +595,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                         className="rounded-lg px-2.5 py-1.5 bg-teal-600 text-white font-semibold inline-flex items-center gap-1"
                       >
                         <Syringe className="w-3.5 h-3.5" />
-                        <span>Gabe eintragen</span>
+                        <span>{t("prophylaxis.logDose")}</span>
                       </button>
                     )}
                     <button
