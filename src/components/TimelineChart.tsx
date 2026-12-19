@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useTranslations, useI18n } from "@/lib/i18n";
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -129,6 +130,8 @@ export function TimelineChart({
   initialPreferences,
   onSavePreferences,
 }: TimelineChartProps) {
+  const { t } = useTranslations();
+  const { tr } = useI18n();
   const storageKey = shareToken
     ? `kopf_doctor_prefs_${shareToken.slice(0, 10)}`
     : "kopf_prefs_v1";
@@ -276,13 +279,13 @@ export function TimelineChart({
         const res = await fetch(`/api/analytics/timeline?${params.toString()}`);
         if (!res.ok) {
           const j = await res.json().catch(() => ({}));
-          throw new Error(j.error || "Daten konnten nicht geladen werden.");
+          throw new Error(j.error || t("timeline.loadError"));
         }
         const json = (await res.json()) as TimelineAnalyticsDto;
         if (!cancelled) setData(json);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Fehler beim Laden.");
+          setError(err instanceof Error ? err.message : t("timeline.error"));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -1335,7 +1338,7 @@ export function TimelineChart({
 
         {loading ? (
           <div className="h-72 flex items-center justify-center text-sm text-[var(--text-muted)]">
-            Lade Zeitstrahl & Wetterdaten…
+            {t("timeline.loadError")}
           </div>
         ) : (
           <div className="h-72 sm:h-80 w-full select-none">

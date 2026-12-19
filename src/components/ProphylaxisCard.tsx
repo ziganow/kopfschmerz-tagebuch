@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations, useI18n } from "@/lib/i18n";
 import {
   Syringe,
   Plus,
@@ -38,6 +39,8 @@ function toLocalDateTimeStr(d: Date): string {
 }
 
 export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
+  const { t } = useTranslations();
+  const { tr } = useI18n();
   const [plans, setPlans] = useState<ProphylaxisPlanDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -188,7 +191,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
   }
 
   async function handleDeletePlan(planId: string) {
-    if (!confirm("Diese Langzeit-Prophylaxe inkl. aller dokumentierten Gaben löschen?")) {
+    if (!confirm(tr("Diese Langzeit-Prophylaxe inkl. aller dokumentierten Gaben löschen?", "Delete this long-term prophylaxis and all doses?"))) {
       return;
     }
     setBusy(true);
@@ -253,10 +256,10 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                           }`}
                         >
                           {isOverdue
-                            ? `${Math.abs(plan.daysUntilDue)} T. überfällig`
+                            ? `${Math.abs(plan.daysUntilDue)} T. ${tr("überfällig", "overdue")}`
                             : plan.daysUntilDue === 0
-                            ? "Heute fällig"
-                            : `Nächste in ${plan.daysUntilDue} T.`}
+                            ? t("prophylaxis.today")
+                            : `${tr("Nächste in", "in")} ${plan.daysUntilDue} T.`}
                         </span>
                       )}
                     </div>
@@ -279,7 +282,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                   className="rounded-xl px-3 py-1.5 text-xs font-semibold bg-teal-600 text-white hover:opacity-95 transition inline-flex items-center gap-1.5 shrink-0"
                 >
                   <Syringe className="w-3.5 h-3.5" />
-                  <span>{openForm ? "Schließen" : "Spritze eintragen"}</span>
+                  <span>{openForm ? t("prophylaxis.close") : t("prophylaxis.logInjection")}</span>
                 </button>
               </div>
 
@@ -302,7 +305,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                   </div>
                   <div>
                     <label className="block text-[10px] text-[var(--text-muted)] mb-1">
-                      Injektionsstelle
+                      {t("prophylaxis.injectionSite")}
                     </label>
                     <select
                       value={doseSite}
@@ -364,7 +367,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
           className="rounded-xl px-3 py-1.5 text-xs font-semibold bg-[var(--brand)] text-slate-950 hover:opacity-95 inline-flex items-center gap-1 shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>{showAddForm ? "Abbrechen" : "Therapie hinzufügen"}</span>
+          <span>{showAddForm ? t("ui.cancel") : t("prophylaxis.addTherapy")}</span>
         </button>
       </div>
 
@@ -400,14 +403,14 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                Medikament / Wirkstoff
+                {t("prophylaxis.medication")} / Wirkstoff
               </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="z. B. Aimovig (Erenumab)"
+                placeholder={t("prophylaxis.example")}
                 className="w-full rounded-xl px-3 py-2 bg-[var(--surface)] border border-[var(--border)]"
               />
             </div>
@@ -435,7 +438,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                 type="text"
                 value={dosage}
                 onChange={(e) => setDosage(e.target.value)}
-                placeholder="z. B. 70 mg oder 140 mg"
+                placeholder={t("prophylaxis.exampleDose")}
                 className="w-full rounded-xl px-3 py-2 bg-[var(--surface)] border border-[var(--border)]"
               />
             </div>
@@ -507,7 +510,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
             disabled={busy}
             className="self-start rounded-xl px-4 py-2 font-bold bg-[var(--brand)] text-slate-950 disabled:opacity-50"
           >
-            {busy ? "Speichert…" : "Langzeit-Prophylaxe speichern"}
+            {busy ? t("prophylaxis.saving") : t("prophylaxis.save")}
           </button>
         </form>
       )}
@@ -565,9 +568,9 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                         <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-teal-500/15 border border-teal-500/35 text-teal-300 inline-flex items-center gap-1">
                           <CalendarClock className="w-3 h-3" />
                           {plan.daysUntilDue < 0
-                            ? `${Math.abs(plan.daysUntilDue)} T. überfällig`
+                            ? `${Math.abs(plan.daysUntilDue)} T. ${tr("überfällig", "overdue")}`
                             : plan.daysUntilDue === 0
-                            ? "Heute fällig"
+                            ? t("prophylaxis.today")
                             : `in ${plan.daysUntilDue} T. fällig`}
                         </span>
                       )}
@@ -646,7 +649,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                     </div>
                     <div>
                       <label className="block text-[10px] text-[var(--text-muted)] mb-1">
-                        Dosis
+                        {t("prophylaxis.dose")}
                       </label>
                       <input
                         type="text"
@@ -692,7 +695,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                         disabled={busy}
                         className="w-full rounded-lg py-1.5 px-3 font-bold bg-[var(--brand)] text-slate-950 disabled:opacity-50"
                       >
-                        Speichern
+                        {t("ui.save")}
                       </button>
                     </div>
                   </form>

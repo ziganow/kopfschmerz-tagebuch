@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations, useI18n } from "@/lib/i18n";
 import {
   Plus,
   Trash2,
@@ -64,6 +65,8 @@ export function HistoryView({
   onRefreshAll,
   onTagCreated,
 }: HistoryViewProps) {
+  const { t } = useTranslations();
+  const { tr } = useI18n();
   const [diarySubView, setDiarySubView] = useState<DiarySubView>(initialDiarySubView);
   const [retroOpen, setRetroOpen] = useState(false);
   const [editingEp, setEditingEp] = useState<EpisodeDto | null>(null);
@@ -317,7 +320,7 @@ export function HistoryView({
   }
 
   async function handleDeleteEpisode(epId: string) {
-    if (!confirm("Diese Kopfschmerz-Episode wirklich löschen?")) return;
+    if (!confirm(tr("Diese Kopfschmerz-Episode wirklich löschen?", "Really delete this headache episode?"))) return;
     const res = await fetch(`/api/episodes/${epId}`, { method: "DELETE" });
     if (res.ok) {
       if (editingEp?.id === epId) setEditingEp(null);
@@ -608,7 +611,7 @@ export function HistoryView({
       <NativeDialog
         open={retroOpen}
         onClose={() => setRetroOpen(false)}
-        title="Vergangene Attacke nachtragen"
+        title={t("history.addPast")}
       >
         <form onSubmit={handleCreateRetro} className="flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -733,14 +736,14 @@ export function HistoryView({
               onClick={() => setRetroOpen(false)}
               className="rounded-xl px-4 py-2 text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--border)]"
             >
-              Abbrechen
+              {t("ui.cancel")}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950 disabled:opacity-50"
             >
-              {saving ? "Speichere…" : "Episode speichern"}
+              {saving ? t("ui.loading") : t("history.addPast")}
             </button>
           </div>
         </form>

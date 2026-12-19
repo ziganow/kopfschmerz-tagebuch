@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "@/lib/i18n";
 import {
   ShieldCheck,
   Stethoscope,
@@ -92,6 +93,7 @@ const DETAIL_KEY_LABELS: Record<string, string> = {
 };
 
 export function ActivityLogPanel() {
+  const { t } = useTranslations();
   const [filter, setFilter] = useState<LogFilter>(() => {
     if (typeof window === "undefined") return "all";
     try {

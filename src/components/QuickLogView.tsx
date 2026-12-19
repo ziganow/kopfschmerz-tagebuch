@@ -210,10 +210,10 @@ export function QuickLogView({
         setNotes("");
         setSymptomsOpen(false);
         await onRefreshAll();
-        showFeedback(t("quicklog.started", "Headache episode started (incl. weather & location)."));
+        showFeedback(t("quicklog.started"));
       } else {
         const data = await res.json().catch(() => ({}));
-        showFeedback(data.error || t("quicklog.startError", "Error starting episode."));
+        showFeedback(data.error || t("quicklog.startError"));
       }
     } finally {
       setBusy(false);
@@ -240,7 +240,7 @@ export function QuickLogView({
       });
       if (res.ok) {
         await onRefreshAll();
-        showFeedback(t("quicklog.locating", "Determining location & current weather…"));
+        showFeedback(t("quicklog.locating"));
       }
     } finally {
       setBusy(false);
@@ -283,8 +283,8 @@ export function QuickLogView({
         if (!episodeId) setNotes("");
         await onRefreshAll();
         const msg = episodeId
-          ? t("log.allActivities", "All Activities") // Placeholder - could be more specific
-          : t("log.allActivities", "All Activities");
+          ? t("log.allActivities")
+          : t("log.allActivities");
         showFeedback(`${count} ${msg}`);
       }
     } finally {
@@ -307,7 +307,7 @@ export function QuickLogView({
       });
       if (res.ok) {
         await onRefreshAll();
-        showFeedback(t("quicklog.symptomsUpdated", "Symptoms & impairment updated."));
+        showFeedback(t("quicklog.symptomsUpdated"));
       }
     } finally {
       setBusy(false);
@@ -386,7 +386,7 @@ export function QuickLogView({
         setHeadacheType("headache");
         setNotes("");
         await onRefreshAll();
-        showFeedback(t("quicklog.ended", "Headache ended – episode saved."));
+        showFeedback(t("quicklog.ended"));
       }
     } finally {
       setBusy(false);
