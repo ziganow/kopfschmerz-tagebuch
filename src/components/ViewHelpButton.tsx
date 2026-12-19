@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { HelpCircle } from "lucide-react";
+import { BookOpen, ExternalLink, HelpCircle } from "lucide-react";
+import { useI18n, type Locale } from "@/lib/i18n";
 import { NativeDialog } from "./NativeDialog";
 import { HelpVisual, type HelpVisualId } from "./HelpVisuals";
 
@@ -28,7 +29,7 @@ interface HelpTopic {
   sections: HelpSection[];
 }
 
-const HELP_CONTENT: Record<HelpViewId, HelpTopic> = {
+const HELP_CONTENT_DE: Record<HelpViewId, HelpTopic> = {
   now: {
     title: "Hilfe: Jetzt (Schnell-Erfassung)",
     intro:
@@ -553,14 +554,546 @@ const HELP_CONTENT: Record<HelpViewId, HelpTopic> = {
   },
 };
 
+const HELP_CONTENT_EN: Record<HelpViewId, HelpTopic> = {
+  now: {
+    title: "Help: Now (Quick Log)",
+    intro:
+      "Log acute headaches with one tap, adjust intensity and pain locations during an ongoing attack, and record medications, prophylaxis, reliefs, or possible triggers.",
+    sections: [
+      {
+        id: "now-weather",
+        shortLabel: "Weather & MSLP",
+        heading: "Weather & Location Bar (top)",
+        visual: "weather_bar",
+        items: [
+          {
+            term: "Weather & Temperature",
+            desc: "Current conditions (sun, rain, snow, thunderstorm) and temperature via Open-Meteo using your GPS coordinates or default location.",
+          },
+          {
+            term: "Mean Sea-Level Pressure (hPa, MSLP)",
+            desc: "Air pressure reduced to sea level (independent of local altitude): High pressure ≥ 1020 hPa (blue), normal 1006–1019 hPa, low pressure ≤ 1005 hPa (amber).",
+          },
+          {
+            term: "3h Trend (Δ hPa)",
+            desc: "Air-pressure change over the last 3 hours (e.g. −3.2 hPa = dropping). Some people notice links to rapid pressure drops, though individual sensitivity varies.",
+          },
+        ],
+      },
+      {
+        id: "now-actions",
+        shortLabel: "Start / Stop",
+        heading: "Main Buttons (Start, Reading, Stop)",
+        items: [
+          {
+            term: "Headache Type (Headache · Migraine · Migraine + Aura · Cluster)",
+            desc: "Distinguish normal headache, migraine, migraine with aura, and cluster headache with 1 tap at start (or during an active attack) so Analytics, PDF, and AI can track Migraine Days (MMD) separately.",
+          },
+          {
+            term: "Long-Term Prophylaxis / Anti-Migraine Injection (e.g. Aimovig)",
+            desc: "Once you configure a prophylaxis plan under More (e.g. Aimovig 70 mg every 28 days), a compact reminder card with due countdown and a 1-tap 'Log injection' button (including injection site) appears here.",
+          },
+          {
+            term: "Start headache",
+            desc: "Immediately starts a new episode (intensity ≥ 1/10) and automatically saves time, GPS location, elevation, current weather/MSLP, and your selected regions, symptoms, and chips.",
+          },
+          {
+            term: "Headache ended (Stop)",
+            desc: "Ends the active episode, records a final level-0 (pain-free) reading, and captures weather at the end time.",
+          },
+          {
+            term: "Save new reading (during an active attack)",
+            desc: "Logs an additional timestamped reading — ideal 1–2 hours after taking acute medication (IHS clinical endpoint for efficacy analysis!) or when pain shifts. Earlier readings stay intact.",
+          },
+          {
+            term: "Progress so far & latest head regions (orange banner)",
+            desc: "Chronologically lists all saved readings (time, NRS, colour-coded head regions) and medications/reliefs taken during the active attack.",
+          },
+        ],
+      },
+      {
+        id: "now-head",
+        shortLabel: "Head Map",
+        heading: "Interactive Head & Pain Locations",
+        visual: "head_interactive",
+        items: [
+          {
+            term: "Tap a head region (Front / Back)",
+            desc: "Opens a floating level slider (0–10) right at the tapped region. Each region can have its own intensity (e.g. forehead 7, occiput 3), colours live, and displays its number directly on the head. Level 0 clears the region.",
+          },
+          {
+            term: "Orientation (R / L) & Whole head (diffuse)",
+            desc: "Shown from the outside looking at you: in the front view, R (your right side) is on the left of the image; in the back view, L is left and R is right. Use 'Whole head (diffuse)' to mark all main regions in one click.",
+          },
+        ],
+      },
+      {
+        id: "now-nrs",
+        shortLabel: "NRS 0–10",
+        heading: "Pain Scale (NRS 0–10)",
+        visual: "nrs_scale",
+        items: [
+          {
+            term: "Validated NRS Levels (0–10)",
+            desc: "0 No pain (green) · 1–3 Mild · 4–6 Moderate to moderately strong (yellow–orange) · 7–10 Severe to worst imaginable pain (orange-red–dark red).",
+          },
+          {
+            term: "Overall Pain Slider & Quick Buttons",
+            desc: "Sets overall intensity (automatically raised to the highest selected head region; synced with the single region if only one is selected).",
+          },
+        ],
+      },
+      {
+        id: "now-tags",
+        shortLabel: "Meds & Symptoms",
+        heading: "Acute Medication, Prophylaxis, Reliefs, Symptoms & Red Flags",
+        visual: "tag_chips",
+        items: [
+          {
+            term: "Acute Medication vs. Prophylaxis vs. Reliefs",
+            desc: "Acute medications (blue, e.g. ibuprofen, triptans) count towards MOH-relevant acute medication days. Preventive agents (prophylaxis, teal, e.g. magnesium, vitamin B2, CoQ10) and non-drug reliefs (green) are strictly separated.",
+          },
+          {
+            term: "Sorting, Dosage & + New",
+            desc: "Your most frequently used entries automatically appear first. Use '+ New' to add custom medications (with default dosage), prophylaxis, reliefs, or triggers.",
+          },
+          {
+            term: "Associated Symptoms (ICHD-3) & Prodrome Note",
+            desc: "Optional details (pulsating, nausea, light/sound sensitivity, aura, tearing, daily impairment) help neurologists classify attacks. Tip: chocolate cravings or neck tension are often early prodromes of an already starting migraine rather than triggers.",
+          },
+          {
+            term: "Red Flags (SNOOP10) & Disclaimer",
+            desc: "Seek immediate medical care / emergency services (112 / 911) for sudden thunderclap headache (peaking in < 1 min), fever/neck stiffness, weakness/numbness, speech/vision loss, confusion, head trauma, new headache onset after age 50, or attacks > 72 hours. This diary is not a medical device and does not replace medical advice.",
+          },
+        ],
+      },
+    ],
+  },
+
+  history: {
+    title: "Help: History & Diary",
+    intro:
+      "Browse your chronological log of all headache episodes and standalone context entries — either as a classic list or in Diary mode (Day · Week · Month · Year · List).",
+    sections: [
+      {
+        id: "hist-day",
+        shortLabel: "Day Calendar",
+        heading: "2-Column Day Calendar (30-min Grid)",
+        visual: "day_calendar_2col",
+        items: [
+          {
+            term: "Day Sheet Layout",
+            desc: "Left column 06:00–14:30, right column 15:00–23:30 (expandable to 00:00–23:30 via '24h'). Bold lines mark full hours, fine lines half hours.",
+          },
+          {
+            term: "Double-click any 30-min slot (Smart 3-Step Assistant)",
+            desc: "Double-clicking e.g. 13:30 (or tapping → '+ Log' on mobile) opens a calm 3-step assistant: 1. Headache type, intensity & time, 2. Interactive head map, 3. Context-aware symptoms & most used reliefs/meds. You can save right after step 1 or 2.",
+          },
+          {
+            term: "Double-click an existing entry",
+            desc: "Opens full editing immediately (times, head regions, intermediate readings, medications & notes).",
+          },
+        ],
+      },
+      {
+        id: "hist-week-year",
+        shortLabel: "Week / Month / Year",
+        heading: "Week Book, Month & Year View",
+        visual: "week_book_year",
+        items: [
+          {
+            term: "Week (Book Spread: Left Mon–Wed | Right Thu–Sun)",
+            desc: "Displays all 7 days side by side like an open weekly diary. Double-click any day (or click 'New') to add an entry on that day.",
+          },
+          {
+            term: "Month (DMKG Calendar) & Year (12 Mini-Months)",
+            desc: "Monthly and yearly summaries (headache days, acute med days with MOH check, avg/max NRS). Click a month to open Month view, click a day to open Day view, double-click to log directly.",
+          },
+        ],
+      },
+      {
+        id: "hist-actions",
+        shortLabel: "Backdating & Chips",
+        heading: "Backdating, Editing & Colour Coding",
+        visual: "tag_chips",
+        items: [
+          {
+            term: "+ Log past attack & Protect historical GPS",
+            desc: "Backdates past attacks including historical weather/MSLP. When editing older episodes, original GPS/altitude stays protected unless you explicitly check the overwrite box.",
+          },
+          {
+            term: "Reading Chain & Edit (Pencil icon)",
+            desc: "Shows e.g. 12:30 (7) → 14:15 (2) → 15:00 (0). Edit anytime to add intermediate readings (crucial for 2h medication efficacy!) or medications.",
+          },
+          {
+            term: "Standalone Context Entries",
+            desc: "Entries without headache (e.g. daily prophylaxis, evening triggers, sleep) appear in the diary, timeline, 24h trigger correlation, and doctor PDF.",
+          },
+        ],
+      },
+    ],
+  },
+
+  analytics: {
+    title: "Help: Analytics & Timeline",
+    intro:
+      "Analytics overlays your pain curve with sea-level air pressure, medications, prophylaxis, reliefs, and triggers alongside clinical correlations and a print-ready doctor PDF.",
+    sections: [
+      {
+        id: "ana-kpi",
+        shortLabel: "KPIs & MOH",
+        heading: "Date Range, KPIs & 10-/15-Day MOH Rule",
+        items: [
+          {
+            term: "Date Range (Presets & From – To) + PDF Export",
+            desc: "All metrics, timeline, head heatmap, correlations, geo heatmap, episode list, and the A4 vector PDF use this exact range and your active overlay toggles.",
+          },
+          {
+            term: "Headache Type Filter & Split Metrics (Migraine MMD vs. Normal vs. Cluster)",
+            desc: "Filter the entire view and PDF by All types, Migraine (incl. aura), Standard headache, or Cluster. KPIs and the DMKG monthly table separate Migraine Days (MMD) and standard headache days.",
+          },
+          {
+            term: "Long-Term Prophylaxis (e.g. Aimovig) — Efficacy & Wearing-Off",
+            desc: "Compares before vs. during therapy (DGN/DMKG 50% responder check via MMD/30 days), checks for wearing-off in the last 7 days before the next injection, and marks every dose on the timeline & PDF.",
+          },
+          {
+            term: "Acute Med Days & 10-/15-Day Rule (ICHD-3 8.2)",
+            desc: "Counts only MOH-relevant acute medications (excluding prophylaxis like magnesium and non-drug reliefs). Thresholds: triptans/combos < 10 days/month, simple analgesics < 15 days/month. Ranges ≥ 14 days also show avg / 30 days.",
+          },
+          {
+            term: "Avg / Median Duration & DMKG Monthly Table",
+            desc: "Average and median only include completed episodes. Multi-month ranges additionally show a calendar-month DMKG breakdown.",
+          },
+        ],
+      },
+      {
+        id: "ana-timeline",
+        shortLabel: "Timeline",
+        heading: "Interactive Timeline (Zoom & Click)",
+        visual: "timeline_chart",
+        items: [
+          {
+            term: "Pain Curve (left, 0–10) & Air Pressure MSLP (right, hPa)",
+            desc: "Orange area = pain trajectory. Dashed blue line = hourly sea-level pressure (amber band = low pressure ≤ 1005 hPa, blue band = high pressure ≥ 1020 hPa).",
+          },
+          {
+            term: "Colour-Coded Event Markers",
+            desc: "Blue = Acute medication · Teal = Prophylaxis · Green = Relief · Violet = Nutrition & Triggers.",
+          },
+          {
+            term: "Click Reading & Drag to Zoom",
+            desc: "Clicking a data point updates the head view below immediately without losing your zoom. Drag across the chart or use + / − / ◀ / ▶ / 100% to zoom.",
+          },
+        ],
+      },
+      {
+        id: "ana-head",
+        shortLabel: "Head Heatmap",
+        heading: "Head Heatmap & Single-Episode View",
+        visual: "head_heatmap",
+        items: [
+          {
+            term: "Frequency Heatmap (full range)",
+            desc: "The number in the circle (N×) shows episode count per region (not intensity). Colour = relative frequency (yellow rare → orange medium → red most frequent), with avg NRS shown below.",
+          },
+          {
+            term: "Inspect Single Episode / Reading",
+            desc: "Click any episode or chart point to switch the head map to the exact colours and intensities (1–10) at that specific moment.",
+          },
+        ],
+      },
+      {
+        id: "ana-corr",
+        shortLabel: "Correlations & 2h Efficacy",
+        heading: "Weather Baselines, 3-Track Heatmap, 2h Efficacy & Triggers",
+        visual: "weather_3track_baserate",
+        items: [
+          {
+            term: "2D Heatmap: Pain Regions × Influences",
+            desc: "Crosses affected head regions (with mini head pictogram) against weather & pressure, headache type & altitude, and triggers & nutrition.",
+          },
+          {
+            term: "7 Weather Factors vs. Baseline (Risk Ratio ×)",
+            desc: "Compares attack frequency against actual background weather (3h pressure drop, 24h pressure swing, low/high pressure, 24h temp swing, humidity ≥ 80%, rain/storm). Highlighted from ≥ 1.8× with ≥ 5 episodes.",
+          },
+          {
+            term: "3-Track Time Heatmap & 2D Matrix (Altitude × Pressure)",
+            desc: "Shows pain, pressure/drops, and elevation aligned synchronously (or as a 2D matrix), flagging pressure-drop + headache coincidences.",
+          },
+          {
+            term: "Medication Efficacy (IHS 2h Endpoint), Time of Day & Triggers (0–24h)",
+            desc: "Computes avg NRS reduction, relief rate, and 2h pain-freedom per agent (pre-dose vs. 20 min–2.5 h post-dose), plus time-of-day distribution and 24h attack follow-up rate per trigger.",
+          },
+        ],
+      },
+      {
+        id: "ana-ai",
+        shortLabel: "AI Causality",
+        heading: "AI Neurology Agent (Ranked Probabilities)",
+        visual: "ai_causality_panel",
+        items: [
+          {
+            term: "Dataset Scope: Active Range vs. All Data (Full DB)",
+            desc: "Choose before running whether the agent analyses only the active chart range or all your stored records (incl. all 7 weather baselines, elevation, triggers, time of day, head regions, symptoms & 2h efficacy). No background traffic.",
+          },
+          {
+            term: "Ranked Probabilities & Bias Check",
+            desc: "Ranks potential triggers, amplifiers, and reliefs by calibrated probability (%), accounts for sample size and recall bias, and suggests targeted questions for your neurologist.",
+          },
+          {
+            term: "History, Markdown & Automatic PDF Appendix",
+            desc: "Once run, the AI causality report is automatically appended (clearly labelled) to the PDF export and saved in history for later review or Markdown copy.",
+          },
+        ],
+      },
+      {
+        id: "ana-alt",
+        shortLabel: "Altitude Profile",
+        heading: "Elevation Distribution (Profile Line & Scatter)",
+        visual: "altitude_profile",
+        items: [
+          {
+            term: "Altitude Profile (Line) vs. Individual Points",
+            desc: "Toggleable (saved automatically): line view shows rising elevation left to right (green) alongside avg and max pain (orange/red). Note: without 24/7 stay-time data this is not causal proof; ICHD-3 high-altitude headache typically begins above 2,500 m.",
+          },
+        ],
+      },
+      {
+        id: "ana-geo",
+        shortLabel: "Geo Map",
+        heading: "Geo Heatmap & Full Episode List",
+        visual: "geo_heatmap",
+        items: [
+          {
+            term: "Geo Heatmap (OpenStreetMap) & Privacy",
+            desc: "Shows stored GPS locations as coloured circles (size = frequency, colour = avg NRS). Only anonymous coordinates are sent to Open-Meteo / OpenStreetMap (never patient identifiers).",
+          },
+          {
+            term: "All Episodes in Range",
+            desc: "Complete list with readings, head regions, ICHD-3 symptoms, weather/MSLP, GPS/elevation, medications, reliefs, triggers, and notes.",
+          },
+        ],
+      },
+    ],
+  },
+
+  doctor: {
+    title: "Help: Doctor Portal (Read-Only)",
+    intro:
+      "This view is a protected, time-limited read-only share of the patient's headache diary following DMKG / ICHD-3 standards. Editing or deleting data is disabled.",
+    sections: [
+      {
+        id: "doc-timeline",
+        shortLabel: "Timeline & Export",
+        heading: "Controls, Timeline & A4 Doctor PDF",
+        visual: "timeline_chart",
+        items: [
+          {
+            term: "Date Range (Presets & From – To) & Overlays",
+            desc: "Select any range within the share scope and toggle air pressure (MSLP), acute meds/prophylaxis/reliefs, and nutrition/triggers.",
+          },
+          {
+            term: "Export PDF Report, Prophylaxis & AI Appendix",
+            desc: "Generates a print-ready A4 vector PDF (Page 1: patient header, prophylaxis summary incl. Aimovig responder & wearing-off, split migraine/headache KPIs, vector timeline with injection markers, head heatmap; Page 2+: regions × influences matrix, 7 weather baselines, altitude bands, 2h efficacy, time of day, 24h triggers, DMKG monthly table, episode log & optional AI appendix).",
+          },
+          {
+            term: "End Session (top right)",
+            desc: "Immediately logs out the doctor session (recommended on shared clinic computers).",
+          },
+        ],
+      },
+      {
+        id: "doc-head",
+        shortLabel: "Head Heatmap",
+        heading: "Pain Localisation (Head Heatmap)",
+        visual: "head_heatmap",
+        items: [
+          {
+            term: "Frequency & Avg NRS per Region",
+            desc: "External view (R = patient's right side, L = patient's left side). Click any episode or reading to inspect exact region levels (1–10) at that time.",
+          },
+        ],
+      },
+      {
+        id: "doc-corr",
+        shortLabel: "Correlations & MOH",
+        heading: "Clinical Correlations, MOH & Notice",
+        visual: "weather_3track_baserate",
+        items: [
+          {
+            term: "MOH Thresholds (ICHD-3 8.2) & 2h Efficacy Analysis",
+            desc: "Acute medication days are strictly separated into triptans/combos (< 10 days/month) vs. simple analgesics (< 15 days/month), excluding prophylaxis. Efficacy evaluates the IHS 2h endpoint (avg NRS drop, relief, 2h pain-freedom).",
+          },
+          {
+            term: "Baselines & Patient Self-Reporting",
+            desc: "Weather factors are normalised against overall period weather (Risk Ratio ×). This diary is not a medical device and serves as structured decision support in clinical consultation.",
+          },
+        ],
+      },
+    ],
+  },
+
+  settings: {
+    title: "Help: Settings & Doctor Shares",
+    intro:
+      "Manage language, long-term prophylaxis, doctor shares, activity log, patient details for the PDF, default location, diary view, colour theme, tags, password, and accounts.",
+    sections: [
+      {
+        id: "set-prophylaxis",
+        shortLabel: "Prophylaxis / Injections",
+        heading: "Long-Term Prophylaxis & Anti-Migraine Injections (e.g. Aimovig)",
+        items: [
+          {
+            term: "Create a Prophylaxis Plan (Aimovig 70/140 mg, CGRP, Botox, Oral)",
+            desc: "Store recurring preventive therapies with interval (e.g. every 28 days) and start date. One-tap templates include Aimovig (Erenumab) 70 mg / 140 mg, Ajovy, Emgality, and beta blockers.",
+          },
+          {
+            term: "Log Doses & Injection Sites",
+            desc: "Record each injection in 1 tap (date & site like left/right thigh). The app automatically computes next due date, before vs. during efficacy, 50% responder status, and wearing-off.",
+          },
+        ],
+      },
+      {
+        id: "set-doctor",
+        shortLabel: "Doctor Share",
+        heading: "Doctor Access (Read-Only Link & PIN) & Access Log",
+        visual: "doctor_share_card",
+        items: [
+          {
+            term: "Create Link + PIN & Restrict Personal Areas per Doctor",
+            desc: "Core clinical data (attacks, NRS, head regions, symptoms, meds/reliefs & weather/pressure) is always included. Personal areas (AI agent, nutrition & triggers, GPS/geo heatmap, personal notes, birth date in PDF) can be toggled off per doctor at creation or anytime later — enforced strictly server-side for Web, AI, and PDF.",
+          },
+          {
+            term: "Activity & Doctor Access Log (incl. CSV Export)",
+            desc: "Logs every action with second-level timestamps — including detailed doctor access events (link opens, failed PINs, viewed date ranges, PDF exports, IP & device).",
+          },
+        ],
+      },
+      {
+        id: "set-diary",
+        shortLabel: "Diary & Theme",
+        heading: "History / Diary View & Appearance",
+        visual: "diary_mode_switch",
+        items: [
+          {
+            term: "Classic (List) vs. Diary (Calendar)",
+            desc: "Switches the History tab between the classic list (default) and Diary mode (2-column Day calendar · Week book Mon–Wed/Thu–Sun · Month · Year · List).",
+          },
+          {
+            term: "System / Dark / Light",
+            desc: "Dark mode is especially gentle on the eyes during acute headaches or light sensitivity.",
+          },
+        ],
+      },
+      {
+        id: "set-ai",
+        shortLabel: "AI Agent",
+        heading: "AI Causality Agent (Ollama · Gemini · Anthropic · ChatGPT)",
+        visual: "ai_causality_panel",
+        items: [
+          {
+            term: "Local Ollama (100% Private)",
+            desc: "Connects to a local Ollama model running on your Mac / server (in Docker/OrbStack via http://host.docker.internal:11434). Click 'Test connection & load models' to auto-detect installed models — no data leaves your home network.",
+          },
+          {
+            term: "Cloud API Keys (Gemini, Anthropic Claude, OpenAI / ChatGPT)",
+            desc: "API keys are encrypted with AES-256-GCM in PostgreSQL and never sent back in plaintext. With cloud anonymisation enabled (default), name, birth date, and exact GPS locations are stripped before sending.",
+          },
+        ],
+      },
+      {
+        id: "set-profile",
+        shortLabel: "Profile, Location & Tags",
+        heading: "Patient Details, Default Location, Tags & Accounts",
+        items: [
+          {
+            term: "Patient Details (Name & optional Date of Birth)",
+            desc: "Shown in the header of the exported doctor PDF for unambiguous chart filing.",
+          },
+          {
+            term: "Default Location (Weather Fallback & Timeline)",
+            desc: "Provides continuous hourly air pressure in the timeline and serves as fallback when GPS is off.",
+          },
+          {
+            term: "Saved Tags, Password & Patient Accounts (Admin)",
+            desc: "Click a tag to archive or reactivate it. Admins can create additional isolated accounts (e.g. for family members).",
+          },
+        ],
+      },
+    ],
+  },
+
+  auth: {
+    title: "Help: Sign-In & Initial Setup",
+    intro:
+      "All your health data stays on your own server in your PostgreSQL database. There is no open public internet registration.",
+    sections: [
+      {
+        id: "auth-fields",
+        shortLabel: "Credentials",
+        heading: "Fields & Security",
+        items: [
+          {
+            term: "Username or Email",
+            desc: "Your chosen login name or email address (letters, numbers, and @ . _ + - are allowed).",
+          },
+          {
+            term: "Display Name (initial setup only)",
+            desc: "Appears as the patient name in the app, doctor portal, and exported PDF report.",
+          },
+          {
+            term: "Password & Rate Limiting",
+            desc: "At least 8 characters, securely hashed with scrypt and protected against brute-force attempts.",
+          },
+          {
+            term: "Default Weather Location (optional)",
+            desc: "Type a city (e.g. Munich or London) or click 'Use GPS' — coordinates for automatic weather and air pressure are resolved automatically.",
+          },
+        ],
+      },
+    ],
+  },
+
+  doctor_pin: {
+    title: "Help: Open Doctor Share",
+    intro:
+      "This personal share link grants time-limited read-only access to your patient's headache analytics.",
+    sections: [
+      {
+        id: "docpin-info",
+        shortLabel: "Access",
+        heading: "Access Notes",
+        visual: "doctor_share_card",
+        items: [
+          {
+            term: "6-Digit Access PIN",
+            desc: "Obtained directly from the patient. Entering the PIN unlocks the timeline, head heatmap, correlations, 2h efficacy analysis, and A4 PDF export.",
+          },
+          {
+            term: "Privacy & Read-Only",
+            desc: "Entries cannot be edited or deleted. Once expired or revoked, the link immediately stops working; all accesses are recorded in the patient's audit log.",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+const HELP_BY_LOCALE: Record<Locale, Record<HelpViewId, HelpTopic>> = {
+  de: HELP_CONTENT_DE,
+  en: HELP_CONTENT_EN,
+};
+
 interface ViewHelpButtonProps {
   view: HelpViewId;
   className?: string;
 }
 
 export function ViewHelpButton({ view, className = "" }: ViewHelpButtonProps) {
+  const { locale, tr } = useI18n();
   const [open, setOpen] = useState(false);
-  const topic = HELP_CONTENT[view];
+  const topic = HELP_BY_LOCALE[locale][view];
+  const docsUrl = `https://ziganow.github.io/kopfschmerz-tagebuch/${locale}/`;
 
   function jumpToSection(secId: string) {
     const el = document.getElementById(`help-sec-${secId}`);
@@ -574,8 +1107,8 @@ export function ViewHelpButton({ view, className = "" }: ViewHelpButtonProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Hilfe zu dieser Ansicht öffnen: ${topic.title}`}
-        title="Hilfe & Erklärung dieser Ansicht"
+        aria-label={`${tr("Hilfe zu dieser Ansicht öffnen:", "Open help for this view:")} ${topic.title}`}
+        title={tr("Hilfe & Erklärung dieser Ansicht", "Help & guide for this view")}
         className={`inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--brand)] hover:border-[var(--brand)] transition shrink-0 ${className}`}
       >
         <HelpCircle className="w-4 h-4" />
@@ -585,10 +1118,10 @@ export function ViewHelpButton({ view, className = "" }: ViewHelpButtonProps) {
         <div className="flex flex-col gap-5 text-xs leading-relaxed">
           <p className="text-[var(--text-muted)] text-sm">{topic.intro}</p>
 
-          {/* Schnelle Sprung-Navigation innerhalb der Hilfe (ab 2 Abschnitten) */}
+          {/* Quick section jump navigation (when >= 2 sections) */}
           {topic.sections.length > 1 && (
             <nav
-              aria-label="Inhalt dieser Hilfe"
+              aria-label={tr("Inhalt dieser Hilfe", "Contents of this help guide")}
               className="flex flex-wrap gap-1.5 pb-2 border-b border-[var(--border)]"
             >
               {topic.sections.map((sec) => (
@@ -614,7 +1147,6 @@ export function ViewHelpButton({ view, className = "" }: ViewHelpButtonProps) {
                 {sec.heading}
               </h2>
 
-              {/* Passendes Mini-Bild / Vorschau-Grafik zu diesem Abschnitt */}
               {sec.visual && <HelpVisual id={sec.visual} />}
 
               <dl className="flex flex-col gap-2">
@@ -633,13 +1165,23 @@ export function ViewHelpButton({ view, className = "" }: ViewHelpButtonProps) {
             </section>
           ))}
 
-          <div className="flex justify-end pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+            <a
+              href={docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] hover:text-[var(--brand)] transition"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
+              <span>{tr("Ausführliches Online-Handbuch", "Full Online Manual")}</span>
+              <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+            </a>
             <button
               type="button"
               onClick={() => setOpen(false)}
               className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950"
             >
-              Verstanden
+              {tr("Verstanden", "Got it")}
             </button>
           </div>
         </div>

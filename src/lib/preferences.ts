@@ -1,3 +1,5 @@
+import type { Locale } from "@/lib/i18n/types";
+
 export interface TimelinePreferences {
   rangeMode: "preset" | "custom";
   days: number;
@@ -18,6 +20,7 @@ export interface UserPreferences {
   activityLogFilter?: "all" | "doctor" | "security" | "diary";
   historyMode?: HistoryDisplayMode;
   diarySubView?: DiarySubView;
+  locale?: Locale;
 }
 
 export const DEFAULT_TIMELINE_PREFS: TimelinePreferences = {

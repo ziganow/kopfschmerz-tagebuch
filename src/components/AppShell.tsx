@@ -18,6 +18,7 @@ import type {
   HistoryDisplayMode,
   TimelinePreferences,
 } from "@/lib/preferences";
+import { useI18n, type Locale } from "@/lib/i18n";
 import { AuthGate } from "./AuthGate";
 import { QuickLogView } from "./QuickLogView";
 import { HistoryView } from "./HistoryView";
@@ -29,6 +30,7 @@ import { BrandLogo } from "./BrandLogo";
 type TabId = "now" | "history" | "analytics" | "settings";
 
 export function AppShell() {
+  const { setLocale, tr } = useI18n();
   const [authLoaded, setAuthLoaded] = useState(false);
   const [initialized, setInitialized] = useState(true);
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -104,6 +106,25 @@ export function AppShell() {
     }).catch(() => {});
   }, []);
 
+  const handleSaveLocale = useCallback((nextLocale: Locale) => {
+    setUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            preferences: {
+              ...(prev.preferences ?? {}),
+              locale: nextLocale,
+            },
+          }
+        : prev
+    );
+    fetch("/api/users/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferences: { locale: nextLocale } }),
+    }).catch(() => {});
+  }, []);
+
   const [activeEpisode, setActiveEpisode] = useState<EpisodeDto | null>(null);
   const [episodes, setEpisodes] = useState<EpisodeDto[]>([]);
   const [standaloneEvents, setStandaloneEvents] = useState<ContextEventDto[]>([]);
@@ -146,6 +167,12 @@ export function AppShell() {
     }
     boot();
   }, []);
+
+  useEffect(() => {
+    if (user?.preferences?.locale) {
+      setLocale(user.preferences.locale);
+    }
+  }, [user?.id, user?.preferences?.locale, setLocale]);
 
   useEffect(() => {
     if (user) {
@@ -191,7 +218,7 @@ export function AppShell() {
   if (!authLoaded) {
     return (
       <div className="min-h-dvh flex items-center justify-center text-sm text-[var(--text-muted)]">
-        Kopfschmerztagebuch wird geladen…
+        {tr("Kopfschmerztagebuch wird geladen…", "Loading Headache Diary…")}
       </div>
     );
   }
@@ -219,23 +246,26 @@ export function AppShell() {
   }> = [
     {
       id: "now",
-      label: "Jetzt",
+      label: tr("Jetzt", "Now"),
       icon: <Activity className="w-5 h-5" />,
       badge: Boolean(activeEpisode),
     },
     {
       id: "history",
-      label: historyMode === "diary" ? "Tagebuch" : "Verlauf",
+      label:
+        historyMode === "diary"
+          ? tr("Tagebuch", "Diary")
+          : tr("Verlauf", "History"),
       icon: <History className="w-5 h-5" />,
     },
     {
       id: "analytics",
-      label: "Auswertung",
+      label: tr("Auswertung", "Analytics"),
       icon: <LineChart className="w-5 h-5" />,
     },
     {
       id: "settings",
-      label: "Mehr",
+      label: tr("Mehr", "More"),
       icon: <Settings className="w-5 h-5" />,
     },
   ];
@@ -247,14 +277,19 @@ export function AppShell() {
         <div className="flex items-center gap-2.5 px-1.5 pt-1">
           <BrandLogo size="md" className="shadow-sm" />
           <div className="min-w-0">
-            <div className="font-bold text-sm truncate leading-tight">Kopfschmerz</div>
+            <div className="font-bold text-sm truncate leading-tight">
+              {tr("Kopfschmerz", "Headache")}
+            </div>
             <div className="text-[11px] text-[var(--text-muted)] truncate">
               {user.displayName}
             </div>
           </div>
         </div>
 
-        <nav className="flex flex-col gap-1" aria-label="Hauptnavigation">
+        <nav
+          className="flex flex-col gap-1"
+          aria-label={tr("Hauptnavigation", "Main navigation")}
+        >
           {navItems.map((item) => {
             const active = tab === item.id;
             return (
@@ -285,15 +320,18 @@ export function AppShell() {
           variant="sidebar"
           onAccountSwitched={handleAccountSwitched}
           onLogout={handleLogout}
+          onLocaleChange={handleSaveLocale}
         />
       </aside>
 
-      {/* MOBILE TOP HEADER + FESTE NAVIGATION (immer sichtbar, nie von Safari-Leiste verdeckt) */}
+      {/* MOBILE TOP HEADER + FIXED NAVIGATION */}
       <header className="md:hidden sticky top-0 z-30 pt-safe bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--border)]">
         <div className="px-3.5 pb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <BrandLogo size="sm" />
-            <span className="font-bold text-sm truncate">Kopfschmerztagebuch</span>
+            <span className="font-bold text-sm truncate">
+              {tr("Kopfschmerztagebuch", "Headache Diary")}
+            </span>
           </div>
           {activeEpisode && (
             <button
@@ -302,13 +340,13 @@ export function AppShell() {
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold bg-orange-500/20 border border-orange-500/50 text-orange-300 shrink-0"
             >
               <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
-              Aktiv ({activeEpisode.latestIntensity}/10)
+              {tr("Aktiv", "Active")} ({activeEpisode.latestIntensity}/10)
             </button>
           )}
         </div>
 
         <nav
-          aria-label="Mobile Navigation"
+          aria-label={tr("Mobile Navigation", "Mobile navigation")}
           className="grid grid-cols-4 gap-1 px-2 pb-2"
         >
           {navItems.map((item) => {
@@ -338,7 +376,7 @@ export function AppShell() {
         </nav>
       </header>
 
-      {/* MAIN CONTENT (key={user.id} setzt alle Ansichten beim Account-Wechsel sauber zurück) */}
+      {/* MAIN CONTENT (key={user.id} cleanly resets all views on account switch) */}
       <main
         key={user.id}
         className="flex-1 min-w-0 w-full max-w-full overflow-x-clip px-3 py-3.5 sm:p-6 pb-20 md:pb-8"
@@ -382,12 +420,13 @@ export function AppShell() {
         )}
       </main>
 
-      {/* MOBILES PROFIL-ICON LINKS UNTEN (Account wechseln / Abmelden) */}
+      {/* MOBILE PROFILE ICON BOTTOM-LEFT */}
       <ProfileMenu
         user={user}
         variant="mobile-fab"
         onAccountSwitched={handleAccountSwitched}
         onLogout={handleLogout}
+        onLocaleChange={handleSaveLocale}
       />
     </div>
   );

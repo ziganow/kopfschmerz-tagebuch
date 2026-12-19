@@ -6,6 +6,7 @@ import {
   IMPAIRMENT_LABELS,
   normalizeHeadacheType,
 } from "./constants";
+import type { Locale } from "@/lib/i18n/types";
 
 export type CausalityCategory =
   | "weather"
@@ -106,11 +107,74 @@ EXAKTES AUSGABE-SCHEMA (JSON):
 
 Sortiere das Array "hypotheses" strikt absteigend nach "probabilityPct" (höchste Wahrscheinlichkeit zuerst, mind. 3 und max. 8 Faktoren sofern Daten vorhanden sind).`;
 
+const NEUROLOGY_AGENT_SYSTEM_PROMPT_EN = `You are a highly qualified board-certified specialist in Neurology and Special Pain Therapy (aligned with DGN, DMKG, ICHD-3, and IHS guidelines as well as SNOOP10 red-flag criteria).
+Your task is to evaluate structured data from a digital headache diary with strict scientific rigor and rank plausible CAUSALITIES, TRIGGERS, AGGRAVATORS, and PROTECTIVE/RELIEF FACTORS in descending order of calibrated probability.
+
+STRICT METHODOLOGICAL RULES:
+1. Consistently distinguish between correlation (temporal coincidence) and plausible causality.
+2. For weather factors, ALWAYS use the base-rate-adjusted risk ratios (riskRatio / "×" compared against all hours in the period), NOT raw percentages alone. A factor occurring in 50% of attacks and 50% of baseline hours has riskRatio = 1.0× (NO evidence of causality!).
+3. For triggers and nutrition, explicitly check for retrospective recall bias: if standaloneLogs == 0 (the trigger was only logged during attacks and never on headache-free days), the hit rate (100%) is artificially inflated — rate evidence at most "schwach" or "mittel" and explain this clearly!
+4. Calibrate probabilityPct (0–100) strictly by sample size (n) and evidence strength:
+   - If n < 5 episodes: never exceed 55%, evidence at most "schwach" or "unzureichend".
+   - If 5–14 episodes: typically 25–75%, higher only with a very strong, consistent signal.
+   - If >= 15 episodes with a strong base-rate signal (e.g. riskRatio >= 2.0× or prospective logs): up to 85–90% is possible.
+5. Evaluate ALL available dimensions:
+   - 7 weather parameters (3h pressure drop 0–12h prior, 24h pressure swing, low pressure, high pressure, 24h temperature swing, high humidity, precipitation/storm)
+   - Elevation above sea level (altitude bands & 2D matrix altitude × pressure)
+   - Triggers, sleep, stress & nutrition (0–24h prior to attack)
+   - Circadian pattern (time of day: night, morning, afternoon, evening)
+   - Head pain localization (unilateral/bilateral, temple, forehead, occiput/neck, diffuse), headache type (tension/standard headache vs. migraine vs. migraine with aura vs. cluster) & Region × Influence correlation matrix
+   - Long-term prophylaxis (e.g. monthly CGRP anti-migraine injection such as Aimovig/erenumab, Ajovy, Emgality, Botox, beta-blockers): explicitly evaluate the before-vs-during effect on migraine & headache days (50% responder threshold per DGN/DMKG) as well as any wearing-off effect in the final days before the next injection!
+   - Acute medication & reliefs (IHS 2h efficacy endpoint) and MOH risk per ICHD-3 8.2 (10-day rule for triptans/combination analgesics, 15-day rule for simple analgesics).
+   - Medical cannabis (THC/CBD) & CBD oil: evaluate objectively using measured 2h pain reduction (avg NRS drop, relief rate, 2h pain-freedom) as a possible protective/relief factor ("schutz_oder_hilfe"). Do NOT count cannabis/CBD toward NSAID/triptan MOH, but if THC is used very frequently (> 10 days/month for acute attacks), check for possible rebound patterns (observational studies) and clearly distinguish THC-containing cannabis from pure CBD (no MOH risk).
+   - SNOOP10 warning signs (if indicated by the data)
+6. Do NOT make a binding medical diagnosis. Frame clinical patterns (e.g. migraine vs. tension-type headache features) explicitly as hypotheses to discuss with the treating neurologist.
+7. Write ALL narrative string values in **English**, and reply EXCLUSIVELY as a valid JSON object without Markdown code fences or surrounding prose.
+8. CRITICAL SCHEMA RULE: Keep ALL JSON property names AND the exact enum literals ("hoch"|"mittel"|"gering", "stark"|"mittel"|"schwach"|"unzureichend", "ausloeser"|"verstaerker"|"schutz_oder_hilfe"|"unklar", and category values) UNCHANGED so downstream parsers work reliably!
+
+EXACT OUTPUT SCHEMA (JSON):
+{
+  "summary": "2–4 concise sentences in English summarizing the clinical assessment.",
+  "dataQuality": {
+    "rating": "hoch" | "mittel" | "gering",
+    "note": "Brief English assessment of episode count, weather base-rate coverage, and prospective trigger logging."
+  },
+  "hypotheses": [
+    {
+      "rank": 1,
+      "factor": "Concise English name of the factor",
+      "category": "weather" | "altitude" | "trigger" | "nutrition" | "sleep_stress" | "medication_moh" | "circadian" | "other",
+      "probabilityPct": 68,
+      "evidenceLevel": "stark" | "mittel" | "schwach" | "unzureichend",
+      "direction": "ausloeser" | "verstaerker" | "schutz_oder_hilfe" | "unklar",
+      "dataEvidence": "Concrete metrics from the dataset in English (e.g. 7/12 episodes, risk 2.3x vs. 25% baseline).",
+      "reasoning": "Medical-statistical interpretation in English including potential confounders / bias.",
+      "recommendation": "Concrete, actionable next step or verification test in English."
+    }
+  ],
+  "medicationReview": "English review of acute medication (IHS 2h efficacy), prophylaxis, non-pharmacological reliefs, and MOH risk (10/15-day rule).",
+  "clinicalPatternHint": "English summary of localization, duration, intensity, and associated symptoms as a discussion basis for the neurologist (not a diagnosis).",
+  "redFlags": ["Empty array [] if no warning signs are present; otherwise concrete SNOOP10 or MOH warnings in English."],
+  "doctorQuestions": ["3–5 concrete questions in English the patient can bring to their next neurologist appointment."],
+  "nextTrackingSteps": ["2–4 concrete tips in English on what diary entries will make future causality analysis even sharper."],
+  "disclaimer": "AI-assisted pattern and causality analysis based on your diary data — does not replace medical examination or diagnosis."
+}
+
+Sort the "hypotheses" array strictly descending by "probabilityPct" (highest probability first, at least 3 and at most 8 factors when sufficient data is present).`;
+
+/** Returns the localized Neurology Agent system prompt while preserving strict JSON schema keys & enums. */
+export function getNeurologySystemPrompt(locale: Locale = "de"): string {
+  return locale === "en"
+    ? NEUROLOGY_AGENT_SYSTEM_PROMPT_EN
+    : NEUROLOGY_AGENT_SYSTEM_PROMPT;
+}
+
 export function buildClinicalPromptPayload(
   analytics: TimelineAnalyticsResult,
   opts: {
     anonymize: boolean;
     customQuestion?: string | null;
+    locale?: Locale;
   }
 ): string {
   const { stats } = analytics;
@@ -260,15 +324,24 @@ export function buildClinicalPromptPayload(
     unabhaengigeTageseintraegeProspektiv: standaloneEvents,
   };
 
+  const isEn = opts.locale === "en";
   const parts = [
-    "Analysiere die folgenden strukturierten Kopfschmerztagebuch-Daten und erstelle den JSON-Kausalitätsbericht sortiert nach Wahrscheinlichkeit:",
+    isEn
+      ? "Analyze the following structured headache diary data and produce the JSON causality report sorted by probability (write all narrative text in English while keeping all JSON keys and enum literals unchanged):"
+      : "Analysiere die folgenden strukturierten Kopfschmerztagebuch-Daten und erstelle den JSON-Kausalitätsbericht sortiert nach Wahrscheinlichkeit:",
   ];
   if (opts.customQuestion?.trim()) {
     parts.push(
-      `\nSPEZIFISCHE FRAGE DES NUTZERS (bitte im summary, den Hypothesen und Empfehlungen gezielt beantworten):\n„${opts.customQuestion.trim()}“`
+      isEn
+        ? `\nSPECIFIC USER QUESTION (please address explicitly in summary, hypotheses, and recommendations):\n"${opts.customQuestion.trim()}"`
+        : `\nSPEZIFISCHE FRAGE DES NUTZERS (bitte im summary, den Hypothesen und Empfehlungen gezielt beantworten):\n„${opts.customQuestion.trim()}“`
     );
   }
-  parts.push(`\nDATENSATZ (JSON):\n${JSON.stringify(payload)}`);
+  parts.push(
+    isEn
+      ? `\nDATASET (JSON):\n${JSON.stringify(payload)}`
+      : `\nDATENSATZ (JSON):\n${JSON.stringify(payload)}`
+  );
   return parts.join("\n");
 }
 
@@ -351,17 +424,28 @@ function asStringArray(v: unknown): string[] {
  * Parst und validiert die LLM-Antwort robust, sortiert Kausalitäten strikt absteigend
  * nach Wahrscheinlichkeit und bietet einen sicheren Fallback für einfache Modelle.
  */
-export function parseAiCausalityResponse(rawText: string): AiCausalityReport {
-  const defaultDisclaimer =
-    "KI-gestützte Muster- und Kausalitätsanalyse auf Basis Ihrer Tagebuchdaten – ersetzt keine ärztliche Untersuchung oder Diagnose.";
+export function parseAiCausalityResponse(
+  rawText: string,
+  locale: Locale = "de"
+): AiCausalityReport {
+  const isEn = locale === "en";
+  const defaultDisclaimer = isEn
+    ? "AI-assisted pattern and causality analysis based on your diary data — does not replace medical examination or diagnosis."
+    : "KI-gestützte Muster- und Kausalitätsanalyse auf Basis Ihrer Tagebuchdaten – ersetzt keine ärztliche Untersuchung oder Diagnose.";
   const obj = extractJsonObject(rawText);
 
   if (!obj) {
     return {
-      summary: rawText.trim().slice(0, 2000) || "Die KI hat keine strukturierte Antwort geliefert.",
+      summary:
+        rawText.trim().slice(0, 2000) ||
+        (isEn
+          ? "The AI did not return a structured response."
+          : "Die KI hat keine strukturierte Antwort geliefert."),
       dataQuality: {
         rating: "gering",
-        note: "Das gewählte Modell hat kein strukturiertes JSON zurückgegeben – Anzeige als Text-Fallback.",
+        note: isEn
+          ? "The selected model did not return structured JSON — showing text fallback."
+          : "Das gewählte Modell hat kein strukturiertes JSON zurückgegeben – Anzeige als Text-Fallback.",
       },
       hypotheses: [],
       medicationReview: "",
@@ -398,7 +482,10 @@ export function parseAiCausalityResponse(rawText: string): AiCausalityReport {
         probabilityPct,
         evidenceLevel: VALID_EVIDENCE.has(ev) ? ev : "schwach",
         direction: VALID_DIRECTIONS.has(dir) ? dir : "unklar",
-        dataEvidence: asString(h.dataEvidence, "Keine Detailzahlen angegeben."),
+        dataEvidence: asString(
+          h.dataEvidence,
+          isEn ? "No detailed metrics provided." : "Keine Detailzahlen angegeben."
+        ),
         reasoning: asString(h.reasoning, ""),
         recommendation: asString(h.recommendation, ""),
       };
@@ -420,7 +507,9 @@ export function parseAiCausalityResponse(rawText: string): AiCausalityReport {
   return {
     summary: asString(
       obj.summary,
-      "Auswertung abgeschlossen. Siehe gewichtete Kausalitäts-Hypothesen unten."
+      isEn
+        ? "Analysis completed. See ranked causality hypotheses below."
+        : "Auswertung abgeschlossen. Siehe gewichtete Kausalitäts-Hypothesen unten."
     ),
     dataQuality: {
       rating: dqRating,

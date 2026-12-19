@@ -1,6 +1,7 @@
 "use client";
 
 import { getPainLevelInfo } from "@/lib/constants";
+import { useTranslations } from "@/lib/i18n";
 
 interface PainSliderProps {
   value: number;
@@ -10,22 +11,25 @@ interface PainSliderProps {
   label?: string;
 }
 
-const QUICK_STOPS = [
-  { val: 0, label: "Keine" },
-  { val: 2, label: "Leicht" },
-  { val: 4, label: "Mäßig" },
-  { val: 6, label: "Mittel–Stark" },
-  { val: 8, label: "Sehr stark" },
-  { val: 10, label: "Stärkste" },
-];
-
 export function PainSlider({
   value,
   onChange,
   min = 0,
   max = 10,
-  label = "Schmerzstärke",
+  label,
 }: PainSliderProps) {
+  const { t } = useTranslations();
+
+  const QUICK_STOPS = [
+    { val: 0, label: t("pain.levels.none") },
+    { val: 2, label: t("pain.levels.light") },
+    { val: 4, label: t("pain.levels.mild") },
+    { val: 6, label: t("pain.levels.moderate") },
+    { val: 8, label: t("pain.levels.severe") },
+    { val: 10, label: t("pain.levels.maximum") },
+  ];
+
+  const displayLabel = label ?? t("pain.intensity");
   const info = getPainLevelInfo(value);
   const stops = QUICK_STOPS.filter((s) => s.val >= min && s.val <= max);
 
@@ -33,7 +37,7 @@ export function PainSlider({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium text-[var(--text-muted)] min-w-0">
-          {label}
+          {displayLabel}
         </span>
         <div
           className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs sm:text-sm font-semibold border max-w-full"
@@ -61,8 +65,8 @@ export function PainSlider({
           step={1}
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
-          aria-label={label}
-          aria-valuetext={`${value} von 10: ${info.label}`}
+          aria-label={displayLabel}
+          aria-valuetext={`${value} ${t("ui.close")}: ${info.label}`}
           className="pain-slider"
           style={
             {
@@ -74,9 +78,9 @@ export function PainSlider({
           }
         />
         <div className="flex justify-between gap-1 text-[10px] sm:text-[11px] text-[var(--text-muted)] mt-1.5 px-0.5">
-          <span>{min === 0 ? "0 Keine" : "1 Sehr leicht"}</span>
-          <span>5 Mittelstark</span>
-          <span className="text-right">10 Stärkste</span>
+          <span>{min === 0 ? `0 ${t("pain.levels.none")}` : `1 ${t("pain.levels.light")}`}</span>
+          <span>5 {t("pain.levels.moderate")}</span>
+          <span className="text-right">10 {t("pain.levels.maximum")}</span>
         </div>
       </div>
 

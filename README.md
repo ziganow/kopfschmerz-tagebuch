@@ -1,7 +1,9 @@
 # Kopfschmerztagebuch (PWA + PostgreSQL 16 + Docker + Tailscale)
 
-> 📖 **Ausführliches Benutzerhandbuch (DE & EN mit Screenshots, Mermaid-Diagrammen & Glossar):**  
-> **[https://ziganow.github.io/kopfschmerz-tagebuch/](https://ziganow.github.io/kopfschmerz-tagebuch/)**
+**🌐 Sprache / Language:** **🇩🇪 Deutsch** · [🇬🇧 English](README.en.md)
+
+> 📖 **Ausführliches Benutzerhandbuch (GitHub Pages – DE & EN mit Screenshots, Mermaid-Diagrammen & Glossar):**  
+> **[https://ziganow.github.io/kopfschmerz-tagebuch/](https://ziganow.github.io/kopfschmerz-tagebuch/)** (direkt: [Deutsch](https://ziganow.github.io/kopfschmerz-tagebuch/de/) · [English](https://ziganow.github.io/kopfschmerz-tagebuch/en/))
 
 Automatisiertes, neurologisch orientiertes Kopfschmerztagebuch (ICHD-3 / DMKG / DGN) als **Progressive Web App (PWA)** für **iPhone** (ohne Apple Developer Account) und **PC** mit **PostgreSQL 16** als Datenbank:
 

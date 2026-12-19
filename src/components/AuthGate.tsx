@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Lock, MapPin, ShieldCheck } from "lucide-react";
 import type { UserProfile } from "@/lib/client-types";
+import { LanguageToggle, useI18n } from "@/lib/i18n";
 import { ViewHelpButton } from "./ViewHelpButton";
 import { BrandLogo } from "./BrandLogo";
 
@@ -12,6 +13,7 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
+  const { tr } = useI18n();
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -50,12 +52,14 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Anmeldung fehlgeschlagen.");
+        setError(
+          data.error || tr("Anmeldung fehlgeschlagen.", "Sign-in failed.")
+        );
         return;
       }
       onAuthenticated(data.user);
     } catch {
-      setError("Server nicht erreichbar.");
+      setError(tr("Server nicht erreichbar.", "Server unreachable."));
     } finally {
       setLoading(false);
     }
@@ -64,7 +68,12 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
   async function detectGpsForSetup() {
     setCityError("");
     if (!("geolocation" in navigator)) {
-      setCityError("Browser unterstützt keine Geolocation.");
+      setCityError(
+        tr(
+          "Browser unterstützt keine Geolocation.",
+          "Browser does not support geolocation."
+        )
+      );
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -72,12 +81,18 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
         setSelectedCity({
           name:
             cityQuery.trim() ||
-            `Standort (${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)})`,
+            `${tr("Standort", "Location")} (${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)})`,
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
         });
       },
-      () => setCityError("Standort konnte nicht abgefragt werden (später in den Einstellungen setzbar)."),
+      () =>
+        setCityError(
+          tr(
+            "Standort konnte nicht abgefragt werden (später in den Einstellungen setzbar).",
+            "Could not fetch location (can be set later in Settings)."
+          )
+        ),
       { timeout: 6000 }
     );
   }
@@ -85,25 +100,36 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
   return (
     <div className="min-h-dvh flex items-center justify-center p-4">
       <div className="card w-full max-w-md p-6 sm:p-8 shadow-2xl">
-        <div className="flex items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-3">
-            <BrandLogo size="lg" className="shadow-md" />
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Kopfschmerztagebuch</h1>
+        <div className="flex items-start justify-between gap-2 mb-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogo size="lg" className="shadow-md shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold tracking-tight truncate">
+                {tr("Kopfschmerztagebuch", "Headache Diary")}
+              </h1>
               <p className="text-xs text-[var(--text-muted)]">
                 {initialized
-                  ? "Bitte mit deinem Konto anmelden"
-                  : "Ersteinrichtung – Admin-Konto anlegen"}
+                  ? tr(
+                      "Bitte mit deinem Konto anmelden",
+                      "Please sign in to your account"
+                    )
+                  : tr(
+                      "Ersteinrichtung – Admin-Konto anlegen",
+                      "Initial setup – Create admin account"
+                    )}
               </p>
             </div>
           </div>
-          <ViewHelpButton view="auth" />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <LanguageToggle compact />
+            <ViewHelpButton view="auth" />
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Benutzername oder E-Mail
+              {tr("Benutzername oder E-Mail", "Username or email")}
             </label>
             <input
               type="text"
@@ -111,7 +137,10 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="z. B. alexey oder name@domain.de"
+              placeholder={tr(
+                "z. B. alexey oder name@domain.de",
+                "e.g. demo or name@domain.com"
+              )}
               className="w-full rounded-xl px-3.5 py-2.5 text-sm bg-[var(--surface-elevated)] border border-[var(--border)] focus:outline-none focus:border-[var(--brand)]"
             />
           </div>
@@ -119,14 +148,17 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
           {!initialized && (
             <div>
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                Anzeigename (erscheint im PDF-Bericht)
+                {tr(
+                  "Anzeigename (erscheint im PDF-Bericht)",
+                  "Display name (shown in PDF report)"
+                )}
               </label>
               <input
                 type="text"
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="z. B. Alexey Ziganow"
+                placeholder={tr("z. B. Max Mustermann", "e.g. Jane Doe")}
                 className="w-full rounded-xl px-3.5 py-2.5 text-sm bg-[var(--surface-elevated)] border border-[var(--border)] focus:outline-none focus:border-[var(--brand)]"
               />
             </div>
@@ -134,7 +166,8 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
 
           <div>
             <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Passwort {!initialized && "(mind. 8 Zeichen)"}
+              {tr("Passwort", "Password")}{" "}
+              {!initialized && tr("(mind. 8 Zeichen)", "(min. 8 characters)")}
             </label>
             <input
               type="password"
@@ -153,14 +186,17 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-[var(--brand)]" />
-                  Standard-Ort für Wetter (optional)
+                  {tr(
+                    "Standard-Ort für Wetter (optional)",
+                    "Default weather location (optional)"
+                  )}
                 </span>
                 <button
                   type="button"
                   onClick={detectGpsForSetup}
                   className="text-[var(--brand)] hover:underline font-medium"
                 >
-                  GPS nutzen
+                  {tr("GPS nutzen", "Use GPS")}
                 </button>
               </div>
               <input
@@ -170,12 +206,16 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
                   setCityQuery(e.target.value);
                   setSelectedCity(null);
                 }}
-                placeholder="z. B. Nürnberg (wird automatisch aufgelöst)"
+                placeholder={tr(
+                  "z. B. Nürnberg (wird automatisch aufgelöst)",
+                  "e.g. Munich or London (resolved automatically)"
+                )}
                 className="w-full rounded-lg px-2.5 py-1.5 text-xs bg-[var(--surface)] border border-[var(--border)]"
               />
               {selectedCity && (
                 <p className="text-[11px] text-emerald-400">
-                  GPS gesetzt: {selectedCity.name} ({selectedCity.lat.toFixed(2)}, {selectedCity.lon.toFixed(2)})
+                  {tr("GPS gesetzt:", "GPS set:")} {selectedCity.name} (
+                  {selectedCity.lat.toFixed(2)}, {selectedCity.lon.toFixed(2)})
                 </p>
               )}
               {cityError && (
@@ -198,12 +238,16 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
             {initialized ? (
               <>
                 <Lock className="w-4 h-4" />
-                {loading ? "Wird geprüft…" : "Anmelden"}
+                {loading
+                  ? tr("Wird geprüft…", "Checking…")
+                  : tr("Anmelden", "Sign in")}
               </>
             ) : (
               <>
                 <ShieldCheck className="w-4 h-4" />
-                {loading ? "Wird eingerichtet…" : "Konto erstellen & starten"}
+                {loading
+                  ? tr("Wird eingerichtet…", "Setting up…")
+                  : tr("Konto erstellen & starten", "Create account & start")}
               </>
             )}
           </button>

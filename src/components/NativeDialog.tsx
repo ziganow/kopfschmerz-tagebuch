@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 interface NativeDialogProps {
   open: boolean;
@@ -16,6 +17,7 @@ export function NativeDialog({
   title,
   children,
 }: NativeDialogProps) {
+  const { tr } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -77,7 +79,7 @@ export function NativeDialog({
           <button
             type="button"
             onClick={() => ref.current?.close()}
-            aria-label="Dialog schließen"
+            aria-label={tr("Dialog schließen", "Close dialog")}
             className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-elevated)] transition"
           >
             <X className="w-5 h-5" />

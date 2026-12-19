@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SwRegister } from "@/components/SwRegister";
+import { I18nProvider } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: "Kopfschmerztagebuch",
@@ -51,8 +52,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: FOUC_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
-        <SwRegister />
-        {children}
+        <I18nProvider>
+          <SwRegister />
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

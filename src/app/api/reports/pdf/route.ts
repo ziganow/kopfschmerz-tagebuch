@@ -18,6 +18,7 @@ import {
   HeadachePdfReport,
   type PdfAiAnalysisAttachment,
 } from "@/lib/pdf-report";
+import { normalizeLocale } from "@/lib/i18n/types";
 
 export const runtime = "nodejs";
 
@@ -82,6 +83,7 @@ export async function GET(req: Request) {
     searchParams.get("triggers") !== "false" &&
     (!doctorPerms || doctorPerms.allowNutritionAndTriggers);
   const requestedAiReportId = searchParams.get("aiReportId") ?? undefined;
+  const locale = normalizeLocale(searchParams.get("lang"), "de");
   const rawTypeFilter = searchParams.get("headacheType");
   const headacheTypeFilter: "all" | "headache" | "migraine" | "cluster" =
     rawTypeFilter === "headache" ||
@@ -213,11 +215,12 @@ export async function GET(req: Request) {
   }
 
   const dateSlug = now.toISOString().slice(0, 10);
+  const filePrefix = locale === "en" ? "headache-report" : "kopfschmerz-bericht";
   return new NextResponse(new Uint8Array(pdfBuffer), {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="kopfschmerz-bericht-${dateSlug}.pdf"`,
+      "Content-Disposition": `inline; filename="${filePrefix}-${dateSlug}.pdf"`,
       "Cache-Control": "no-store",
     },
   });

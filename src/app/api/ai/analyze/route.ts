@@ -19,10 +19,11 @@ import {
 } from "@/lib/ai-providers";
 import {
   buildClinicalPromptPayload,
-  NEUROLOGY_AGENT_SYSTEM_PROMPT,
+  getNeurologySystemPrompt,
   parseAiCausalityResponse,
   type AiCausalityReport,
 } from "@/lib/ai-agent";
+import { normalizeLocale } from "@/lib/i18n/types";
 
 const analyzeSchema = z.object({
   shareToken: z.string().optional(),
@@ -31,6 +32,7 @@ const analyzeSchema = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
   customQuestion: z.string().trim().max(400).optional().nullable(),
+  locale: z.string().optional(),
 });
 
 function serializeReportRow(row: typeof aiReports.$inferSelect) {
@@ -301,6 +303,7 @@ export async function POST(req: Request) {
     );
   }
 
+  const locale = normalizeLocale(parsed.data.locale, "de");
   // Bei Arzt-Abfrage ohne Standort-Freigabe immer anonymisieren, damit keine Ortsnamen im Prompt landen
   const anonymize =
     (!preset.isLocal && cfg.anonymizeCloudData) ||
@@ -308,6 +311,7 @@ export async function POST(req: Request) {
   const userPrompt = buildClinicalPromptPayload(analytics, {
     anonymize,
     customQuestion: parsed.data.customQuestion,
+    locale,
   });
 
   let completion;
@@ -319,15 +323,20 @@ export async function POST(req: Request) {
         baseUrl: normalizeBaseUrl(cfg.provider, cfg.baseUrl),
         apiKey,
       },
-      NEUROLOGY_AGENT_SYSTEM_PROMPT,
+      getNeurologySystemPrompt(locale),
       userPrompt
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "KI-Abfrage fehlgeschlagen.";
+    const msg =
+      err instanceof Error
+        ? err.message
+        : locale === "en"
+        ? "AI request failed."
+        : "KI-Abfrage fehlgeschlagen.";
     return NextResponse.json({ error: msg }, { status: 502 });
   }
 
-  const report = parseAiCausalityResponse(completion.content);
+  const report = parseAiCausalityResponse(completion.content, locale);
   const reportId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
 
