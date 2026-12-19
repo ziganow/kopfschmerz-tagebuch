@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+data
+pgdata
+backups
+tailscale-state
+.env
+.env.local
+.DS_Store
+*.log
+tsconfig.tsbuildinfo
+docs/_build
+docs/build
+.venv-docs

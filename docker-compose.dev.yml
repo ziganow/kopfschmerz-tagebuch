@@ -1,0 +1,45 @@
+# Dev-Setup für MacBook unter OrbStack (Next.js App + PostgreSQL 16)
+# Start: docker compose -f docker-compose.dev.yml up -d --build
+# Erreichbar über:
+#   - https://kopfschmerz.orb.local  (automatisches OrbStack-HTTPS für PWA & GPS-Tests!)
+#   - http://localhost:3000
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kopfschmerz-db-dev
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-kopfschmerz}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-kopfschmerz_dev_pw}
+      - POSTGRES_DB=${POSTGRES_DB:-kopfschmerz}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kopfschmerz} -d ${POSTGRES_DB:-kopfschmerz}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    container_name: kopfschmerz-dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - NODE_ENV=production
+      - TZ=Europe/Berlin
+      - DATABASE_URL=postgres://${POSTGRES_USER:-kopfschmerz}:${POSTGRES_PASSWORD:-kopfschmerz_dev_pw}@postgres:5432/${POSTGRES_DB:-kopfschmerz}
+      - SESSION_SECRET=${SESSION_SECRET:-dev-orbstack-session-secret-change-in-production-32chars}
+      - APP_ORIGIN=${APP_ORIGIN:-https://kopfschmerz.orb.local}
+      - SECURE_COOKIES=${SECURE_COOKIES:-false}
+    labels:
+      - "dev.orbstack.domains=kopfschmerz.orb.local"

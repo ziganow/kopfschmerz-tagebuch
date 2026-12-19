@@ -1,0 +1,837 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  BrainCircuit,
+  Sparkles,
+  Loader2,
+  AlertTriangle,
+  ShieldCheck,
+  Copy,
+  Check,
+  Trash2,
+  History,
+  Stethoscope,
+  ClipboardList,
+  Settings,
+  ArrowUpRight,
+  Database,
+  CalendarRange,
+} from "lucide-react";
+import type {
+  AiCausalityReport,
+  CausalityCategory,
+  CausalityDirection,
+  EvidenceLevel,
+} from "@/lib/ai-agent";
+import { AI_PROVIDER_PRESETS, type AiProviderId } from "@/lib/ai-providers";
+import { formatDateTimeDe, formatShortDateDe } from "@/lib/client-types";
+
+interface SavedAiReportItem {
+  id: string;
+  createdAt: string;
+  provider: AiProviderId;
+  providerLabel: string;
+  model: string;
+  fromIso: string;
+  toIso: string;
+  episodeCount: number;
+  customQuestion: string | null;
+  report: AiCausalityReport;
+}
+
+interface AiConfigSummary {
+  configured: boolean;
+  provider: AiProviderId;
+  model: string;
+  anonymizeCloudData: boolean;
+}
+
+interface AiCausalityPanelProps {
+  rangeMode: "preset" | "custom";
+  days: number;
+  customFrom: string;
+  customTo: string;
+  episodeCount: number;
+  shareToken?: string;
+  readOnly?: boolean;
+  onActiveReportChange?: (reportId: string | null) => void;
+}
+
+const CATEGORY_LABELS: Record<CausalityCategory, string> = {
+  weather: "Wetter & Luftdruck",
+  altitude: "Höhe ü. NN",
+  trigger: "Auslöser",
+  nutrition: "Ernährung",
+  sleep_stress: "Schlaf & Stress",
+  medication_moh: "Medikation / MOH",
+  circadian: "Tageszeit / Rhythmus",
+  other: "Sonstiges",
+};
+
+const EVIDENCE_BADGES: Record<EvidenceLevel, { label: string; cls: string }> = {
+  stark: {
+    label: "Evidenz: Stark",
+    cls: "bg-emerald-500/20 border-emerald-400/40 text-emerald-200",
+  },
+  mittel: {
+    label: "Evidenz: Mittel",
+    cls: "bg-amber-500/20 border-amber-400/40 text-amber-200",
+  },
+  schwach: {
+    label: "Evidenz: Schwach",
+    cls: "bg-slate-500/20 border-slate-400/35 text-slate-300",
+  },
+  unzureichend: {
+    label: "Daten noch knapp",
+    cls: "bg-slate-500/15 border-slate-500/30 text-[var(--text-muted)]",
+  },
+};
+
+const DIRECTION_BADGES: Record<CausalityDirection, { label: string; cls: string }> = {
+  ausloeser: {
+    label: "Mögl. Auslöser",
+    cls: "bg-red-500/15 border-red-400/35 text-red-200",
+  },
+  verstaerker: {
+    label: "Verstärker",
+    cls: "bg-orange-500/15 border-orange-400/35 text-orange-200",
+  },
+  schutz_oder_hilfe: {
+    label: "Hilfe / Schutzfaktor",
+    cls: "bg-emerald-500/15 border-emerald-400/35 text-emerald-200",
+  },
+  unklar: {
+    label: "Zusammenhang unklar",
+    cls: "bg-slate-500/15 border-slate-400/30 text-[var(--text-muted)]",
+  },
+};
+
+const QUICK_QUESTIONS = [
+  "Welche Ursachen sind am wahrscheinlichsten – und wo liegt nur Zufall vor?",
+  "Spielen Luftdruckabfall, Wetterumschwung oder Höhe eine kausale Rolle?",
+  "Wie gut wirken meine Medikamente und besteht ein MOH-Risiko?",
+];
+
+function probabilityBarColor(pct: number, direction: CausalityDirection): string {
+  if (direction === "schutz_oder_hilfe") return "#22c55e";
+  if (pct >= 70) return "#ef4444";
+  if (pct >= 45) return "#f97316";
+  if (pct >= 25) return "#eab308";
+  return "#64748b";
+}
+
+function reportToMarkdown(item: SavedAiReportItem): string {
+  const r = item.report;
+  const lines: string[] = [
+    `# KI-Kausalitätsanalyse (Kopfschmerztagebuch)`,
+    `- **Erstellt:** ${formatDateTimeDe(item.createdAt)}`,
+    `- **Zeitraum:** ${formatShortDateDe(item.fromIso)} – ${formatShortDateDe(item.toIso)} (${item.episodeCount} Episoden)`,
+    `- **Agent / Modell:** ${item.providerLabel} · ${item.model}`,
+  ];
+  if (item.customQuestion) {
+    lines.push(`- **Fragestellung:** ${item.customQuestion}`);
+  }
+  lines.push("", "## Zusammenfassung", r.summary);
+  lines.push(
+    "",
+    `**Datenqualität (${r.dataQuality.rating}):** ${r.dataQuality.note}`
+  );
+  if (r.redFlags.length > 0) {
+    lines.push("", "## Warnhinweise (Red Flags / MOH)");
+    r.redFlags.forEach((f) => lines.push(`- ${f}`));
+  }
+  if (r.hypotheses.length > 0) {
+    lines.push("", "## Kausalitäten sortiert nach Wahrscheinlichkeit");
+    r.hypotheses.forEach((h) => {
+      lines.push(
+        `### #${h.rank} ${h.factor} — ${h.probabilityPct} % (${EVIDENCE_BADGES[h.evidenceLevel].label}, ${DIRECTION_BADGES[h.direction].label})`,
+        `- **Datenbeleg:** ${h.dataEvidence}`,
+        `- **Einordnung:** ${h.reasoning}`,
+        `- **Empfehlung:** ${h.recommendation}`,
+        ""
+      );
+    });
+  }
+  if (r.medicationReview) {
+    lines.push("## Medikation & Wirksamkeit", r.medicationReview, "");
+  }
+  if (r.clinicalPatternHint) {
+    lines.push("## Klinisches Muster (für Arztgespräch)", r.clinicalPatternHint, "");
+  }
+  if (r.doctorQuestions.length > 0) {
+    lines.push("## Fragen für den Neurologen");
+    r.doctorQuestions.forEach((q) => lines.push(`- ${q}`));
+    lines.push("");
+  }
+  if (r.nextTrackingSteps.length > 0) {
+    lines.push("## Nächste Schritte für noch genauere Daten");
+    r.nextTrackingSteps.forEach((s) => lines.push(`- ${s}`));
+    lines.push("");
+  }
+  lines.push(`> ${r.disclaimer}`);
+  return lines.join("\n");
+}
+
+export function AiCausalityPanel({
+  rangeMode,
+  days,
+  customFrom,
+  customTo,
+  episodeCount,
+  shareToken,
+  readOnly = false,
+  onActiveReportChange,
+}: AiCausalityPanelProps) {
+  const [config, setConfig] = useState<AiConfigSummary | null>(null);
+  const [reports, setReports] = useState<SavedAiReportItem[]>([]);
+  const [dbStats, setDbStats] = useState<{
+    totalEpisodes: number;
+    earliestEpisodeAt: string | null;
+    maxRangeDays?: number | null;
+  } | null>(null);
+  const [scope, setScope] = useState<"range" | "all">(() => {
+    if (typeof window === "undefined") return "range";
+    try {
+      return localStorage.getItem("kopf_ai_scope") === "all" ? "all" : "range";
+    } catch {
+      return "range";
+    }
+  });
+  const [activeReport, setActiveReport] = useState<SavedAiReportItem | null>(null);
+  const [customQuestion, setCustomQuestion] = useState("");
+  const [running, setRunning] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    async function boot() {
+      const url = shareToken
+        ? `/api/ai/analyze?shareToken=${encodeURIComponent(shareToken)}`
+        : "/api/ai/analyze";
+      const repRes = await fetch(url);
+      if (repRes.ok) {
+        const d = await repRes.json();
+        const list = (d.reports ?? []) as SavedAiReportItem[];
+        setReports(list);
+        if (d.dbStats) {
+          setDbStats(d.dbStats);
+        }
+        if (d.aiStatus) {
+          setConfig({
+            configured: Boolean(d.aiStatus.configured),
+            provider: d.aiStatus.provider,
+            model: d.aiStatus.model,
+            anonymizeCloudData: Boolean(d.aiStatus.anonymizeCloudData),
+          });
+        }
+        if (list.length > 0) {
+          setActiveReport(list[0]);
+        }
+      }
+    }
+    boot();
+  }, [shareToken]);
+
+  useEffect(() => {
+    onActiveReportChange?.(activeReport?.id ?? null);
+  }, [activeReport, onActiveReportChange]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  function handleSelectScope(next: "range" | "all") {
+    setScope(next);
+    try {
+      localStorage.setItem("kopf_ai_scope", next);
+    } catch {
+      // ignorieren
+    }
+  }
+
+  async function handleAnalyze() {
+    setRunning(true);
+    setError(null);
+    setElapsedSec(0);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+
+    try {
+      const payload: Record<string, unknown> = {
+        scope,
+        shareToken: shareToken || undefined,
+        customQuestion: customQuestion.trim() || undefined,
+      };
+      if (scope === "range") {
+        if (rangeMode === "custom" && customFrom && customTo) {
+          payload.from = new Date(`${customFrom}T00:00:00`).toISOString();
+          payload.to = new Date(`${customTo}T23:59:59.999`).toISOString();
+        } else {
+          payload.days = days;
+        }
+      }
+
+      const res = await fetch("/api/ai/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "KI-Kausalitätsanalyse fehlgeschlagen.");
+        return;
+      }
+      const created = data as SavedAiReportItem;
+      setActiveReport(created);
+      setReports((prev) => [created, ...prev.filter((r) => r.id !== created.id)].slice(0, 12));
+    } catch {
+      setError("Netzwerkfehler bei der KI-Analyse.");
+    } finally {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      setRunning(false);
+    }
+  }
+
+  async function handleDeleteReport(id: string) {
+    const res = await fetch(`/api/ai/analyze?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setReports((prev) => {
+        const next = prev.filter((r) => r.id !== id);
+        if (activeReport?.id === id) {
+          setActiveReport(next[0] ?? null);
+        }
+        return next;
+      });
+    }
+  }
+
+  async function handleCopyMarkdown() {
+    if (!activeReport) return;
+    try {
+      await navigator.clipboard.writeText(reportToMarkdown(activeReport));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignorieren
+    }
+  }
+
+  const preset = config ? AI_PROVIDER_PRESETS[config.provider] : null;
+
+  return (
+    <section className="card p-4 sm:p-5 flex flex-col gap-4 border-[var(--brand)]/35">
+      {/* Kopfzeile */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[var(--brand)]/15 border border-[var(--brand)]/35 flex items-center justify-center shrink-0">
+            <BrainCircuit className="w-5 h-5 text-[var(--brand)]" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold">
+              KI-Neurologie-Agent: Kausalitäten nach Wahrscheinlichkeit
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              Wertet auf Anfrage alle Daten des aktiven Zeitraums aus (7 Wetter-Basisraten, Höhe ü. NN, Auslöser, Schlaf/Stress, Tageszeit, Kopfbereiche & Medikation) und ordnet wahrscheinliche Ursachen absteigend nach Evidenz.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {config && preset && (
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold border inline-flex items-center gap-1 ${
+                config.configured
+                  ? preset.isLocal
+                    ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                    : "bg-sky-500/15 border-sky-500/35 text-sky-300"
+                  : "bg-amber-500/15 border-amber-500/35 text-amber-200"
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                {config.configured
+                  ? `${preset.shortLabel} · ${config.model}${
+                      preset.isLocal
+                        ? " (Lokal)"
+                        : config.anonymizeCloudData
+                        ? " (Anonymisiert)"
+                        : ""
+                    }`
+                  : "Agent noch nicht konfiguriert"}
+              </span>
+            </span>
+          )}
+          {reports.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="rounded-xl px-2.5 py-1 text-[11px] font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60 inline-flex items-center gap-1"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>Verlauf ({reports.length})</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Hinweis, wenn noch kein Provider eingerichtet ist */}
+      {config && !config.configured && (
+        <div className="rounded-xl p-3.5 bg-amber-500/10 border border-amber-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="text-amber-100">
+            {readOnly ? (
+              <>
+                <strong>KI-Anbieter beim Patienten nicht verbunden:</strong> Für neue
+                KI-Abfragen muss der Patient in seinen Einstellungen lokales Ollama oder
+                einen API-Key hinterlegen.
+              </>
+            ) : (
+              <>
+                <strong>KI-Anbieter noch nicht verbunden:</strong> Bitte öffne den Tab{" "}
+                <strong>Mehr → KI-Kausalitäts-Agent</strong> und verbinde entweder dein
+                lokales <strong>Ollama</strong> oder einen API-Key (
+                <strong>Gemini</strong>, <strong>Anthropic</strong> oder{" "}
+                <strong>OpenAI / ChatGPT</strong>).
+              </>
+            )}
+          </div>
+          {!readOnly && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 font-semibold">
+              <Settings className="w-3.5 h-3.5" />
+              Einstellungen → KI-Agent
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Anfrage-Steuerung */}
+      <div className="flex flex-col gap-2.5">
+        {/* Datenbasis-Umschalter: Aktiver Zeitraum vs. Alle Daten (gesamte DB) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => handleSelectScope("range")}
+            className={`rounded-xl px-3 py-2 text-left border transition flex items-center gap-2.5 ${
+              scope === "range"
+                ? "bg-[var(--brand)]/15 border-[var(--brand)] text-[var(--text)]"
+                : "bg-[var(--surface-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--brand)]/50"
+            }`}
+          >
+            <CalendarRange className="w-4 h-4 shrink-0 text-[var(--brand)]" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold leading-tight">
+                Aktiver Zeitraum
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {rangeMode === "custom"
+                  ? `${customFrom} – ${customTo}`
+                  : `Letzte ${days} Tage`}{" "}
+                · {episodeCount} Episoden
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectScope("all")}
+            className={`rounded-xl px-3 py-2 text-left border transition flex items-center gap-2.5 ${
+              scope === "all"
+                ? "bg-[var(--brand)]/15 border-[var(--brand)] text-[var(--text)]"
+                : "bg-[var(--surface-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--brand)]/50"
+            }`}
+          >
+            <Database className="w-4 h-4 shrink-0 text-emerald-400" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold leading-tight">
+                Alle Daten (gesamte DB)
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {dbStats
+                  ? `${dbStats.totalEpisodes} Episoden gesamt${
+                      dbStats.earliestEpisodeAt
+                        ? ` ab ${formatShortDateDe(dbStats.earliestEpisodeAt)}`
+                        : ""
+                    }`
+                  : "Gesamter Verlauf seit erstem Eintrag"}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_QUESTIONS.map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => setCustomQuestion(q)}
+              className="rounded-full px-2.5 py-1 text-[11px] bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60 text-[var(--text-muted)] hover:text-[var(--text)] transition text-left"
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={customQuestion}
+            onChange={(e) => setCustomQuestion(e.target.value)}
+            placeholder="Optionale Zusatzfrage an den Neurologie-Agenten (leer = vollständige Kausalitätsanalyse)…"
+            className="flex-1 min-w-0 rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
+          />
+          <button
+            type="button"
+            onClick={handleAnalyze}
+            disabled={
+              running ||
+              !config?.configured ||
+              (scope === "range"
+                ? episodeCount === 0
+                : (dbStats?.totalEpisodes ?? episodeCount) === 0)
+            }
+            className="rounded-xl px-4 py-2 text-xs font-bold bg-[var(--brand)] text-slate-950 hover:opacity-95 transition inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50"
+          >
+            {running ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Analysiert… ({elapsedSec}s)</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" />
+                <span>Kausalitätsanalyse anfordern</span>
+              </>
+            )}
+          </button>
+        </div>
+        <div className="text-[11px] text-[var(--text-muted)]">
+          Datenbasis:{" "}
+          <strong>
+            {scope === "all"
+              ? `Alle deine Daten in der DB (${dbStats?.totalEpisodes ?? episodeCount} Episoden)`
+              : rangeMode === "custom"
+              ? `${customFrom} bis ${customTo} (${episodeCount} Episoden)`
+              : `letzte ${days} Tage (${episodeCount} Episoden)`}
+          </strong>
+          . Nur auf ausdrücklichen Klick – es laufen keine automatischen KI-Abfragen im Hintergrund.
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl px-3.5 py-2.5 bg-red-500/15 border border-red-500/40 text-xs text-red-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Gespeicherter Berichts-Verlauf */}
+      {showHistory && reports.length > 0 && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] divide-y divide-[var(--border)]">
+          {reports.map((item) => {
+            const isSelected = activeReport?.id === item.id;
+            return (
+              <div
+                key={item.id}
+                className={`p-2.5 flex items-center justify-between gap-2 text-xs ${
+                  isSelected ? "bg-[var(--brand)]/10" : ""
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveReport(item);
+                    setShowHistory(false);
+                  }}
+                  className="text-left flex-1 min-w-0"
+                >
+                  <div className="font-semibold truncate">
+                    {formatDateTimeDe(item.createdAt)} · {item.providerLabel} ({item.model})
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate">
+                    Zeitraum {formatShortDateDe(item.fromIso)} – {formatShortDateDe(item.toIso)} ·{" "}
+                    {item.episodeCount} Episoden · {item.report.hypotheses.length} Faktoren
+                    {item.customQuestion ? ` · „${item.customQuestion}“` : ""}
+                  </div>
+                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReport(item.id)}
+                    aria-label="Bericht löschen"
+                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Aktiver Bericht */}
+      {activeReport && (
+        <div className="flex flex-col gap-4 pt-2 border-t border-[var(--border)]">
+          {/* Meta-Zeile + Kopieren */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                Bericht vom <strong>{formatDateTimeDe(activeReport.createdAt)}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                {formatShortDateDe(activeReport.fromIso)} –{" "}
+                {formatShortDateDe(activeReport.toIso)} ({activeReport.episodeCount} Episoden)
+              </span>
+              <span>·</span>
+              <span>
+                {activeReport.providerLabel} ({activeReport.model})
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+                ✓ Im PDF-Export enthalten
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyMarkdown}
+                className="rounded-lg px-2.5 py-1 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60 inline-flex items-center gap-1 text-[var(--text)]"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Kopiert</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Als Markdown kopieren</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {activeReport.customQuestion && (
+            <div className="rounded-xl px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border)] text-xs">
+              <span className="text-[var(--text-muted)]">Fragestellung: </span>
+              <strong>„{activeReport.customQuestion}“</strong>
+            </div>
+          )}
+
+          {/* Red Flags */}
+          {activeReport.report.redFlags.length > 0 && (
+            <div className="rounded-xl p-3.5 bg-red-500/15 border border-red-500/45 flex flex-col gap-1.5 text-xs">
+              <div className="font-bold text-red-300 inline-flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Wichtige Warnhinweise (SNOOP10 / MOH)</span>
+              </div>
+              <ul className="list-disc pl-5 space-y-1 text-red-100">
+                {activeReport.report.redFlags.map((flag, i) => (
+                  <li key={i}>{flag}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Zusammenfassung + Datenqualität */}
+          <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-[var(--brand)]">
+                Neurologische Gesamteinschätzung
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                  activeReport.report.dataQuality.rating === "hoch"
+                    ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
+                    : activeReport.report.dataQuality.rating === "mittel"
+                    ? "bg-amber-500/15 border-amber-400/40 text-amber-200"
+                    : "bg-slate-500/15 border-slate-400/35 text-[var(--text-muted)]"
+                }`}
+              >
+                Datenqualität: {activeReport.report.dataQuality.rating}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm leading-relaxed">
+              {activeReport.report.summary}
+            </p>
+            {activeReport.report.dataQuality.note && (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {activeReport.report.dataQuality.note}
+              </p>
+            )}
+          </div>
+
+          {/* Kausalitäten sortiert nach Wahrscheinlichkeit */}
+          {activeReport.report.hypotheses.length > 0 && (
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs sm:text-sm font-bold">
+                  Mögliche Kausalitäten — sortiert nach Wahrscheinlichkeit
+                </h4>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Kalibrierte Schätzung (0–100 %)
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                {activeReport.report.hypotheses.map((h) => {
+                  const barColor = probabilityBarColor(h.probabilityPct, h.direction);
+                  const ev = EVIDENCE_BADGES[h.evidenceLevel];
+                  const dir = DIRECTION_BADGES[h.direction];
+                  return (
+                    <article
+                      key={`${h.rank}-${h.factor}`}
+                      className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-6 h-6 rounded-lg bg-[var(--brand)]/15 border border-[var(--brand)]/40 text-[var(--brand)] text-xs font-bold flex items-center justify-center shrink-0">
+                            #{h.rank}
+                          </span>
+                          <div className="font-bold text-xs sm:text-sm leading-snug">
+                            {h.factor}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className="text-sm sm:text-base font-extrabold tabular-nums"
+                            style={{ color: barColor }}
+                          >
+                            {h.probabilityPct} %
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Wahrscheinlichkeitsbalken */}
+                      <div className="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.max(4, h.probabilityPct)}%`,
+                            backgroundColor: barColor,
+                          }}
+                        />
+                      </div>
+
+                      {/* Badges */}
+                      <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                        <span className="rounded-full px-2 py-0.5 bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]">
+                          {CATEGORY_LABELS[h.category]}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 border ${dir.cls}`}>
+                          {dir.label}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 border ${ev.cls}`}>
+                          {ev.label}
+                        </span>
+                      </div>
+
+                      {/* Datenbeleg, Einordnung, Empfehlung */}
+                      <div className="grid grid-cols-1 gap-1.5 text-xs pt-0.5">
+                        <div className="rounded-lg px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)]">
+                          <strong className="text-[var(--text)]">Datenbeleg:</strong>{" "}
+                          <span className="text-[var(--text-muted)]">{h.dataEvidence}</span>
+                        </div>
+                        {h.reasoning && (
+                          <p className="text-xs leading-relaxed text-[var(--text)]">
+                            {h.reasoning}
+                          </p>
+                        )}
+                        {h.recommendation && (
+                          <div className="text-[11px] text-emerald-300 inline-flex items-start gap-1.5">
+                            <ArrowUpRight className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Nächster Prüfschritt:</strong> {h.recommendation}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Medikation & Klinisches Muster */}
+          {(activeReport.report.medicationReview ||
+            activeReport.report.clinicalPatternHint) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {activeReport.report.medicationReview && (
+                <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
+                  <div className="text-xs font-bold text-sky-300">
+                    Medikation, Wirksamkeit & MOH-Check
+                  </div>
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    {activeReport.report.medicationReview}
+                  </p>
+                </div>
+              )}
+              {activeReport.report.clinicalPatternHint && (
+                <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
+                  <div className="text-xs font-bold text-violet-300">
+                    Klinisches Muster (Gesprächsgrundlage)
+                  </div>
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    {activeReport.report.clinicalPatternHint}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Fragen für den Arzt & Tracking-Tipps */}
+          {(activeReport.report.doctorQuestions.length > 0 ||
+            activeReport.report.nextTrackingSteps.length > 0) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {activeReport.report.doctorQuestions.length > 0 && (
+                <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
+                  <div className="text-xs font-bold inline-flex items-center gap-1.5 text-[var(--brand)]">
+                    <Stethoscope className="w-3.5 h-3.5" />
+                    <span>Fragen für den Neurologen</span>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-xs text-[var(--text-muted)]">
+                    {activeReport.report.doctorQuestions.map((q, i) => (
+                      <li key={i}>{q}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {activeReport.report.nextTrackingSteps.length > 0 && (
+                <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
+                  <div className="text-xs font-bold inline-flex items-center gap-1.5 text-emerald-300">
+                    <ClipboardList className="w-3.5 h-3.5" />
+                    <span>So wird die Kausalität noch genauer</span>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-xs text-[var(--text-muted)]">
+                    {activeReport.report.nextTrackingSteps.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Medizinischer Haftungsausschluss */}
+          <div className="text-[11px] text-[var(--text-muted)] italic border-t border-[var(--border)] pt-2">
+            {activeReport.report.disclaimer}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,649 @@
+"use client";
+
+import { useState } from "react";
+import { HelpCircle } from "lucide-react";
+import { NativeDialog } from "./NativeDialog";
+import { HelpVisual, type HelpVisualId } from "./HelpVisuals";
+
+export type HelpViewId =
+  | "now"
+  | "history"
+  | "analytics"
+  | "doctor"
+  | "settings"
+  | "auth"
+  | "doctor_pin";
+
+interface HelpSection {
+  id: string;
+  shortLabel: string;
+  heading: string;
+  visual?: HelpVisualId;
+  items: Array<{ term: string; desc: string }>;
+}
+
+interface HelpTopic {
+  title: string;
+  intro: string;
+  sections: HelpSection[];
+}
+
+const HELP_CONTENT: Record<HelpViewId, HelpTopic> = {
+  now: {
+    title: "Hilfe: Jetzt (Schnell-Erfassung)",
+    intro:
+      "Hier erfasst du akute Kopfschmerzen mit einem Knopfdruck, passt Stärke und Schmerzorte während einer laufenden Attacke an und dokumentierst Medikamente, Prophylaxe, Hilfen oder mögliche Auslöser.",
+    sections: [
+      {
+        id: "now-weather",
+        shortLabel: "Wetter & MSLP",
+        heading: "Wetter- & Standort-Leiste (oben)",
+        visual: "weather_bar",
+        items: [
+          {
+            term: "Wetter & Temperatur",
+            desc: "Aktuelle Wetterlage (Sonne, Regen, Schnee, Gewitter) und Temperatur über Open-Meteo anhand deines GPS-Standorts oder deines Standard-Orts.",
+          },
+          {
+            term: "Meereshöhen-Luftdruck (hPa, MSLP)",
+            desc: "Auf Meereshöhe reduzierter Luftdruck (unabhängig von der Höhenlage des Wohnorts): Hochdruck ab 1020 hPa (blau), Normaldruck 1006–1019 hPa, Tiefdruck bis 1005 hPa (gelb/amber).",
+          },
+          {
+            term: "3h-Tendenz (Δ hPa)",
+            desc: "Veränderung des Luftdrucks in den letzten 3 Stunden (z. B. −3,2 hPa = fallend). Einige Betroffene beobachten Zusammenhänge mit raschen Druckabfällen; statistisch ist dies individuell sehr unterschiedlich.",
+          },
+        ],
+      },
+      {
+        id: "now-actions",
+        shortLabel: "Start / Stop",
+        heading: "Haupt-Buttons (Start, Verlauf, Stop)",
+        items: [
+          {
+            term: "Kopfschmerzart (Kopfschmerz · Migräne · Migräne + Aura · Cluster)",
+            desc: "Mit 1 Tipp unterscheidest du direkt beim Start (oder während einer laufenden Attacke) zwischen normalem Kopfschmerz, Migräne, Migräne mit Aura und Cluster – damit Auswertung, PDF und KI Migränetage (MMD) getrennt auswerten können.",
+          },
+          {
+            term: "Langzeit-Prophylaxe / Anti-Migräne-Spritze (z. B. Aimovig)",
+            desc: "Sobald du unter Mehr eine Langzeit-Prophylaxe (z. B. Aimovig 70 mg alle 28 Tage) hinterlegt hast, erscheint oben eine kompakte Erinnerungs-Karte mit Fälligkeits-Countdown und 1-Tipp-Button „Spritze eintragen“ (inkl. Injektionsstelle).",
+          },
+          {
+            term: "Kopfschmerz starten",
+            desc: "Startet sofort eine neue Episode (ab Stärke 1/10) und sichert automatisch Uhrzeit, GPS-Standort, Höhe ü. NN, aktuelles Wetter/Luftdruck sowie deine gewählten Bereiche, Symptome und Chips.",
+          },
+          {
+            term: "Kopfschmerz beendet (Stop)",
+            desc: "Beendet die laufende Episode, setzt einen abschließenden Messpunkt auf Level 0 (schmerzfrei) und sichert das Wetter zum Endzeitpunkt.",
+          },
+          {
+            term: "Neuen Messpunkt speichern (bei aktiver Attacke)",
+            desc: "Speichert einen zusätzlichen Zeitpunkt im Verlauf – ideal z. B. 1–2 Stunden nach Einnahme eines Akutmedikaments (klinischer IHS-Standard für die Wirkungsanalyse!) oder wenn der Schmerz wandert. Frühere Messpunkte bleiben unverändert erhalten.",
+          },
+          {
+            term: "Bisheriger Verlauf & letzte Kopfbereiche (im orangen Banner)",
+            desc: "Zeigt chronologisch alle bereits gespeicherten Messpunkte (Uhrzeit, Stärke, farbig markierte Kopfbereiche) und eingenommene Medikamente/Hilfen der laufenden Attacke.",
+          },
+        ],
+      },
+      {
+        id: "now-head",
+        shortLabel: "Schädel",
+        heading: "Interaktiver Kopf & Schmerzorte",
+        visual: "head_interactive",
+        items: [
+          {
+            term: "Kopfbereich anklicken (Vorne / Hinten)",
+            desc: "Öffnet direkt an der angeklickten Stelle einen schwebenden Level-Slider (0–10). Jeder Bereich kann eine eigene Stärke haben (z. B. Stirn 7 und Hinterkopf 3), färbt sich live ein und zeigt seine Ziffer direkt am Kopf. Level 0 entfernt den Bereich wieder.",
+          },
+          {
+            term: "Blickrichtung (R / L) & Ganzer Kopf (diffus)",
+            desc: "Das Diagramm zeigt den Blick von außen: In der Vorderansicht (Gegenüber-Sicht) ist R (deine rechte Seite) links im Bild; in der Rückansicht ist L links und R rechts. Mit „Ganzer Kopf (diffus)“ markierst du bei beidseitigen Schmerzen alle Hauptregionen mit einem Klick.",
+          },
+        ],
+      },
+      {
+        id: "now-nrs",
+        shortLabel: "NRS 0–10",
+        heading: "Schmerzskala (NRS 0–10)",
+        visual: "nrs_scale",
+        items: [
+          {
+            term: "Validierte NRS-Stufen (0–10)",
+            desc: "0 Keine Schmerzen (grün) · 1–3 Leicht · 4–6 Mäßig bis Mittelstark (gelb–orange) · 7–10 Stark bis Stärkste vorstellbare Schmerzen (orangerot–dunkelrot).",
+          },
+          {
+            term: "Gesamt-Schmerzlevel-Slider & Schnell-Buttons",
+            desc: "Stellt die Gesamtstärke ein (wird beim Anpassen eines Kopfbereichs automatisch auf den höchsten gewählten Bereich angehoben; bei genau einem Bereich synchronisieren beide Slider).",
+          },
+        ],
+      },
+      {
+        id: "now-tags",
+        shortLabel: "Medikamente & Symptome",
+        heading: "Akutmedikation, Prophylaxe, Hilfen, Symptome & Warnzeichen",
+        visual: "tag_chips",
+        items: [
+          {
+            term: "Akutmedikation vs. Prophylaxe vs. Hilfen",
+            desc: "Akutmedikamente (blau, z. B. Ibuprofen, Triptane) zählen zu den MOH-relevanten Akutmedikationstagen. Vorbeugende Mittel (Prophylaxe, türkis, z. B. Magnesium, Vitamin B2, Q10) und nicht-medikamentöse Hilfen (grün) werden streng getrennt gezählt.",
+          },
+          {
+            term: "Sortierung, Dosierung & + Neu",
+            desc: "Die am häufigsten genutzten Einträge stehen automatisch ganz vorne. Mit „+ Neu“ legst du direkt neue Medikamente (inkl. Standard-Dosis), Prophylaxen, Hilfen oder Auslöser an.",
+          },
+          {
+            term: "Begleitsymptome (ICHD-3) & Prodromal-Hinweis",
+            desc: "Optionale Angaben (pochend, Übelkeit, Licht-/Lärmempfindlichkeit, Aura, Tränenfluss, Alltagsbeeinträchtigung) helfen Neurolog:innen bei der Einordnung. Tipp: Heißhunger auf Schokolade oder Nackenverspannung sind häufig frühe Vorboten (Prodromi) einer laufenden Migräne, nicht unbedingt deren Ursache.",
+          },
+          {
+            term: "Wichtige Warnzeichen (Red Flags – SNOOP10) & Haftungshinweis",
+            desc: "Bei schlagartig einsetzendem Vernichtungskopfschmerz (Maximum in < 1 Min.), Fieber/Nackensteifigkeit, Lähmungen, Sprach-/Sehstörungen, Bewusstseinsstörungen, nach Kopftrauma, ab 50 Jahren neu auftretenden Kopfschmerzen oder Attacken > 72 Std. bitte umgehend ärztliche Hilfe bzw. Notruf 112 wählen. Dieses Tagebuch ist kein Medizinprodukt und ersetzt keine ärztliche Diagnose.",
+          },
+        ],
+      },
+    ],
+  },
+
+  history: {
+    title: "Hilfe: Verlauf & Tagebuch",
+    intro:
+      "Hier findest du dein chronologisches Protokoll aller Kopfschmerz-Episoden und Begleitinfos – wahlweise als klassische Liste oder im Tagebuch-Modus (Tag · Woche · Monat · Jahr · Liste).",
+    sections: [
+      {
+        id: "hist-day",
+        shortLabel: "Tageskalender",
+        heading: "2-Spalten-Tageskalender (30-Min.-Raster)",
+        visual: "day_calendar_2col",
+        items: [
+          {
+            term: "Aufbau des Tagesblatts",
+            desc: "Links 6:00–14:30 Uhr, rechts 15:00–23:30 Uhr (über „24 Std“ erweiterbar auf 0:00–23:30). Kräftige Linien markieren volle Stunden, feine Linien halbe Stunden.",
+          },
+          {
+            term: "Doppelklick auf jede 30-Min.-Zeile (intelligenter 3-Schritt-Assistent)",
+            desc: "Ein Doppelklick auf z. B. 13:30 (oder Antippen → „+ Eintragen“ auf dem Handy) öffnet den ruhigen Schritt-Assistenten: 1. Kopfschmerzart, Stärke & Uhrzeit, 2. Interaktiver Schädel, 3. Kontextabhängige Begleitsymptome & häufigste Hilfen/Medikamente. Du kannst schon nach Schritt 1 oder 2 direkt speichern.",
+          },
+          {
+            term: "Doppelklick auf bestehenden Eintrag",
+            desc: "Öffnet sofort die vollständige Bearbeitung (Zeiten, Kopfbereiche, Zwischen-Messpunkte, Medikamente & Notizen).",
+          },
+        ],
+      },
+      {
+        id: "hist-week-year",
+        shortLabel: "Woche / Monat / Jahr",
+        heading: "Wochen-Buch, Monats- & Jahresansicht",
+        visual: "week_book_year",
+        items: [
+          {
+            term: "Woche (Buch-Doppelseite: Links Mo–Mi | Rechts Do–So)",
+            desc: "Zeigt alle 7 Tage gleichberechtigt wie ein aufgeschlagenes Wochen-Tagebuch. Doppelklick auf einen Tag (oder „Neu“) trägt direkt an diesem Tag ein.",
+          },
+          {
+            term: "Monat (DMKG-Kalender) & Jahr (12 Mini-Monate)",
+            desc: "Monats- und Jahres-Bilanz (Kopfschmerztage, Akutmed.-Tage mit MOH-Prüfung, Ø/Max NRS). Klick auf einen Monat öffnet die Monatsansicht, Klick auf einen Tag den Tageskalender, Doppelklick trägt direkt ein.",
+          },
+        ],
+      },
+      {
+        id: "hist-actions",
+        shortLabel: "Nachtragen & Chips",
+        heading: "Nachtragen, Bearbeiten & Farbcodierung",
+        visual: "tag_chips",
+        items: [
+          {
+            term: "+ Attacke nachtragen & historisches GPS schützen",
+            desc: "Trägt vergangene Attacken inkl. historischem Wetter/MSLP nach. Beim Bearbeiten alter Episoden bleibt der ursprüngliche GPS-Standort/Höhe geschützt (Überschreiben nur über die ausdrückliche Checkbox).",
+          },
+          {
+            term: "Verlaufskette & Bearbeiten (Stift-Symbol)",
+            desc: "Zeigt z. B. 12:30 (7) → 14:15 (2) → 15:00 (0). Über Bearbeiten kannst du jederzeit Zwischen-Level (wichtig für die 2h-Wirkungsanalyse!) und Medikamente ergänzen.",
+          },
+          {
+            term: "Eigenständige Begleitinfos",
+            desc: "Einträge ohne Kopfschmerz (z. B. tägliche Prophylaxe, Vorabend-Auslöser, Schlaf) erscheinen im Tagebuch, Zeitstrahl, in der 24h-Trigger-Auswertung und im Arzt-PDF.",
+          },
+        ],
+      },
+    ],
+  },
+
+  analytics: {
+    title: "Hilfe: Auswertung & Zeitstrahl",
+    intro:
+      "Die Auswertung zeigt deine Schmerzkurve überlagert mit Meereshöhen-Luftdruck, Medikamenten, Prophylaxe, Hilfen und Auslösern sowie alle klinischen Korrelationen – inkl. druckfertigem Arzt-PDF.",
+    sections: [
+      {
+        id: "ana-kpi",
+        shortLabel: "Kennzahlen & MOH",
+        heading: "Zeitraum, Kennzahlen & 10-/15-Tage-MOH-Regel",
+        items: [
+          {
+            term: "Zeitraum (Presets & Von – Bis) + PDF-Export",
+            desc: "Alle Kennzahlen, Zeitstrahl, Kopf-Heatmap, Korrelationen, Geo-Heatmap, Episoden-Liste und der A4-Vektor-PDF-Bericht übernehmen exakt diesen Zeitraum und deine aktiven Überlagerungen.",
+          },
+          {
+            term: "Kopfschmerzart-Filter & getrennte Auswertung (Migräne MMD vs. Normal vs. Cluster)",
+            desc: "Filtere die gesamte Auswertung und den PDF-Export nach Alle Arten, Migräne (inkl. Aura), Normaler Kopfschmerz oder Cluster. In den Kennzahlen und der DMKG-Monatstabelle werden Migränetage (MMD) und normale Kopfschmerztage getrennt ausgewiesen.",
+          },
+          {
+            term: "Langzeit-Prophylaxe (z. B. Aimovig) – Wirksamkeit & Wearing-Off",
+            desc: "Zeigt den Vorher-/Unter-Therapie-Vergleich (DGN/DMKG 50-%-Responder-Prüfung anhand der MMD/30 Tage), prüft automatisch auf Wearing-Off in den letzten 7 Tagen vor der nächsten Spritze und markiert jede Gabe prominent im Zeitstrahl & PDF.",
+          },
+          {
+            term: "Akutmed.-Tage & 10-/15-Tage-Regel (ICHD-3 8.2)",
+            desc: "Zählt ausschließlich MOH-relevante Akutmedikation (ohne Prophylaxe wie Magnesium und ohne nicht-medikamentöse Hilfen). Richtwerte: Triptane/Kombi < 10 Tage/Monat, einfache Analgetika < 15 Tage/Monat. Ab 14 Tagen Zeitraum wird zusätzlich Ø / 30 Tage berechnet.",
+          },
+          {
+            term: "Ø / Median Dauer & DMKG-Monatstabelle",
+            desc: "Durchschnitt und Median berücksichtigen nur abgeschlossene Episoden. Bei Zeiträumen über mehrere Monate erscheint zusätzlich die kalendermonatliche DMKG-Übersicht.",
+          },
+        ],
+      },
+      {
+        id: "ana-timeline",
+        shortLabel: "Zeitstrahl",
+        heading: "Interaktiver Zeitstrahl (Zoom & Klick)",
+        visual: "timeline_chart",
+        items: [
+          {
+            term: "Schmerzkurve (links, 0–10) & Luftdruck MSLP (rechts, hPa)",
+            desc: "Orange Fläche = Schmerzverlauf. Blaue gestrichelte Linie = stündlicher Meereshöhen-Luftdruck (gelbes Band = Tiefdruck ≤ 1005 hPa, blaues Band = Hochdruck ≥ 1020 hPa).",
+          },
+          {
+            term: "Farbige Ereignis-Marker",
+            desc: "Blau = Akutmedikation · Türkis = Prophylaxe · Grün = Hilfe · Violett = Ernährung & Auslöser.",
+          },
+          {
+            term: "Messpunkt anklicken & Bereich aufziehen",
+            desc: "Klick auf einen Messpunkt im Diagramm aktualisiert sofort die Kopf-Ansicht darunter (ohne deinen Zoom zu verlieren). Ziehe einen Bereich auf oder nutze + / − / ◀ / ▶ / 100 % zum Zoomen.",
+          },
+        ],
+      },
+      {
+        id: "ana-head",
+        shortLabel: "Kopf-Heatmap",
+        heading: "Kopf-Heatmap & Einzel-Episoden-Ansicht",
+        visual: "head_heatmap",
+        items: [
+          {
+            term: "Häufigkeits-Heatmap (Gesamtzeitraum)",
+            desc: "Die Zahl im Kreis (N×) zeigt die Anzahl Episoden je Region (nicht die Schmerzstärke). Farbe = relative Häufigkeit (gelb selten → orange mittel → rot am häufigsten). Darunter steht zusätzlich die durchschnittliche Stärke (Ø NRS).",
+          },
+          {
+            term: "Einzelne Episode / Messpunkt inspizieren",
+            desc: "Klick auf eine Episode oder einen Messpunkt im Chart schaltet das Kopf-Diagramm auf die exakten Farben & Stärken (1–10) genau dieses Zeitpunkts um.",
+          },
+        ],
+      },
+      {
+        id: "ana-corr",
+        shortLabel: "Korrelationen & 2h-Wirkung",
+        heading: "Wetter-Basisraten, 3-Spuren-Heatmap, 2h-Wirkung & Trigger",
+        visual: "weather_3track_baserate",
+        items: [
+          {
+            term: "2D-Heatmap: Schmerzbereiche × Einflüsse",
+            desc: "Kreuzt deine betroffenen Kopfbereiche (mit Mini-Kopf-Piktogramm) gegen Wetter & Luftdruck, Kopfschmerzart & Höhe ü. NN sowie Auslöser & Ernährung. So siehst du sofort, ob z. B. rechte Schläfe/Auge besonders häufig bei Regenfront oder Migräne auftreten.",
+          },
+          {
+            term: "7 Wetter-Faktoren vs. Basisrate (Risiko-Faktor ×)",
+            desc: "Vergleicht deine Attacken mit dem tatsächlichen Gesamtwetter (3h-Druckabfall, 24h-Druckumschwung, Tief-/Hochdruck, 24h-Temperatur-Umschwung, Luftfeuchte ≥ 80 %, Niederschlag/Gewitter). Ab 1,8× (und mind. 5 Episoden) wird eine statistische Auffälligkeit hervorgehoben.",
+          },
+          {
+            term: "3-Spuren-Zeit-Heatmap & 2D-Matrix (Höhe × Luftdruck)",
+            desc: "Zeigt Schmerz, Luftdruck/Abfall und Höhe synchron untereinander (oder als 2D-Kreuztabelle). Koinzidenzen aus Druckabfall + Kopfschmerz sind markiert.",
+          },
+          {
+            term: "Medikamenten-Wirkung (IHS 2h-Endpunkt), Tageszeit & Trigger (0–24h)",
+            desc: "Berechnet pro Mittel automatisch Ø Schmerzsenkung, Linderungsrate und 2h-Schmerzfreiheit (Vorher-Messpunkt vs. 20 Min.–2,5 Std. danach), zeigt die Tageszeit-Verteilung (Nacht/Morgen/Nachmittag/Abend) und die 24h-Folgequote je Auslöser.",
+          },
+        ],
+      },
+      {
+        id: "ana-ai",
+        shortLabel: "KI-Kausalität",
+        heading: "KI-Neurologie-Agent (Kausalitäten nach Wahrscheinlichkeit)",
+        visual: "ai_causality_panel",
+        items: [
+          {
+            term: "Datenbasis: Aktiver Zeitraum vs. Alle Daten (gesamte DB)",
+            desc: "Wähle vor dem Start, ob der Agent nur den aktuell im Chart gewählten Zeitraum oder alle deine jemals gespeicherten Einträge in der Datenbank (inkl. aller 7 Wetter-Basisraten, Höhe ü. NN, Trigger, Tageszeit, Kopfbereiche, Begleitsymptome & 2h-Wirkung) auswertet. Kein Hintergrund-Traffic.",
+          },
+          {
+            term: "Sortierte Wahrscheinlichkeiten & Bias-Check",
+            desc: "Ordnet mögliche Auslöser, Verstärker und Hilfsfaktoren absteigend nach kalibrierter Wahrscheinlichkeit (%), berücksichtigt Stichprobengröße sowie retrospektiven Erinnerungs-Bias und liefert konkrete Fragen für den Neurologen.",
+          },
+          {
+            term: "Verlauf, Markdown & automatischer PDF-Anhang",
+            desc: "Sobald eine KI-Kausalitätsanalyse ausgeführt wurde, wird sie automatisch als klar gekennzeichneter Anhang in den PDF-Bericht aufgenommen. Gespeicherte Berichte lassen sich zudem im Verlauf wieder aufrufen oder als Markdown kopieren.",
+          },
+        ],
+      },
+      {
+        id: "ana-alt",
+        shortLabel: "Höhenprofil",
+        heading: "Höhenverteilung (Höhenprofil-Linie & Einzelpunkte)",
+        visual: "altitude_profile",
+        items: [
+          {
+            term: "Höhenprofil (Linie) vs. Einzelpunkte",
+            desc: "Umschaltbar (wird gespeichert): Die Linien-Ansicht zeigt das ansteigende Höhenniveau von links nach rechts (grün) zusammen mit Ø- und Max-Schmerzstärke (orange/rot). Hinweis: Ohne 24/7-Aufenthaltsdaten kein Kausalnachweis; Höhenkopfschmerz nach ICHD-3 tritt typischerweise erst ab > 2.500 m auf.",
+          },
+        ],
+      },
+      {
+        id: "ana-geo",
+        shortLabel: "Geo-Karte",
+        heading: "Geo-Heatmap & vollständige Episoden-Liste",
+        visual: "geo_heatmap",
+        items: [
+          {
+            term: "Geo-Heatmap (OpenStreetMap) & Datenschutz",
+            desc: "Zeigt gespeicherte GPS-Orte als farbige Kreise (Größe = Häufigkeit, Farbe = Ø NRS). Für Wetter-, Höhen- und Kartenabrufe werden nur anonyme Koordinaten an Open-Meteo bzw. OpenStreetMap übermittelt (keine Patientendaten).",
+          },
+          {
+            term: "Alle Episoden im Zeitraum",
+            desc: "Vollständige Liste mit allen Messpunkten, Kopfbereichen, ICHD-3-Symptomen, Wetter/MSLP, GPS/Höhe, Medikamenten, Hilfen, Auslösern und Notizen.",
+          },
+        ],
+      },
+    ],
+  },
+
+  doctor: {
+    title: "Hilfe: Arzt-Portal (Nur-Lesen)",
+    intro:
+      "Diese Ansicht ist eine geschützte, zeitlich begrenzte Nur-Lese-Freigabe der Patientendaten nach DMKG-/ICHD-3-Standard. Änderungen oder Löschungen sind nicht möglich.",
+    sections: [
+      {
+        id: "doc-timeline",
+        shortLabel: "Zeitstrahl & Export",
+        heading: "Bedienung, Zeitstrahl & A4-Arzt-PDF",
+        visual: "timeline_chart",
+        items: [
+          {
+            term: "Zeitraum (Presets & Von – Bis) & Überlagerungen",
+            desc: "Wählen Sie beliebige Zeiträume innerhalb der Freigabe und blenden Sie Luftdruck (MSLP), Akutmedikation/Prophylaxe/Hilfen sowie Ernährung/Auslöser gezielt ein oder aus.",
+          },
+          {
+            term: "PDF-Bericht exportieren, Langzeit-Prophylaxe & KI-Anhang",
+            desc: "Erzeugt ein druckfertiges A4-Vektor-PDF (Seite 1: Patientenkopf, prominenter Langzeit-Prophylaxe-Block inkl. Aimovig-Responder & Wearing-Off, getrennte Migräne-/Kopfschmerz-Kennzahlen, Vektor-Zeitstrahl mit Spritzen-Markern, Kopf-Heatmap; Seite 2+: Kopfbereiche×Einflüsse-Matrix, 7 Wetter-Basisraten, Höhenstufen, 2h-Wirkung, Tageszeit, 24h-Trigger, DMKG-Monatstabelle mit MMD/Norm., Episoden-Protokoll & optionaler KI-Anhang).",
+          },
+          {
+            term: "Sitzung beenden (oben rechts)",
+            desc: "Meldet die aktuelle Arzt-Sitzung sofort ab (empfohlen an geteilten Praxis-PCs).",
+          },
+        ],
+      },
+      {
+        id: "doc-head",
+        shortLabel: "Kopf-Heatmap",
+        heading: "Schmerzlokalisation (Kopf-Heatmap)",
+        visual: "head_heatmap",
+        items: [
+          {
+            term: "Häufigkeit & Ø NRS je Region",
+            desc: "Blick von außen (R = rechte, L = linke Patientenseite). Klick auf eine Episode oder einen Messpunkt zeigt die exakten Bereichs-Stärken (1–10) zu diesem Zeitpunkt.",
+          },
+        ],
+      },
+      {
+        id: "doc-corr",
+        shortLabel: "Korrelationen & MOH",
+        heading: "Klinische Korrelationen, MOH & Hinweis",
+        visual: "weather_3track_baserate",
+        items: [
+          {
+            term: "MOH-Grenzen (ICHD-3 8.2) & 2h-Wirkungsanalyse",
+            desc: "Akutmedikationstage streng getrennt nach Triptanen/Kombi (< 10 Tage/Monat) vs. einfachen Analgetika (< 15 Tage/Monat), ohne Prophylaxe. Die Wirkungsanalyse wertet den IHS-2h-Endpunkt (Ø NRS-Senkung, Linderung, 2h-Schmerzfreiheit) aus.",
+          },
+          {
+            term: "Basisraten & Patienten-Selbstangaben",
+            desc: "Wetter-Faktoren werden gegen das Gesamtwetter im Zeitraum normiert (Risiko-Faktor ×). Das Tagebuch ist kein Medizinprodukt und dient als strukturierte Gesprächsgrundlage in der ärztlichen Diagnostik.",
+          },
+        ],
+      },
+    ],
+  },
+
+  settings: {
+    title: "Hilfe: Einstellungen & Arzt-Freigaben",
+    intro:
+      "Hier verwaltest du Arzt-Freigaben, das Aktivitätsprotokoll, Patientendaten fürs PDF, deinen Standard-Ort, die Tagebuch-Ansicht, das Farbschema, deine Tags sowie Passwort und Konten.",
+    sections: [
+      {
+        id: "set-prophylaxis",
+        shortLabel: "Prophylaxe / Spritzen",
+        heading: "Langzeit-Prophylaxe & Anti-Migräne-Spritzen (z. B. Aimovig)",
+        items: [
+          {
+            term: "Prophylaxe-Plan anlegen (Aimovig 70/140 mg, CGRP, Botox, Oral)",
+            desc: "Hinterlege regelmäßige Langzeittherapien mit Intervall (z. B. alle 28 Tage) und Startdatum. Vorlagen wie Aimovig (Erenumab) 70 mg / 140 mg, Ajovy, Emgality oder Betablocker stehen mit einem Tipp bereit.",
+          },
+          {
+            term: "Gaben & Injektionsstellen dokumentieren",
+            desc: "Logge jede Spritze mit 1 Tipp (Datum & Injektionsstelle wie Oberschenkel links/rechts). Die App berechnet automatisch den nächsten Fälligkeitstermin, die Wirksamkeit (Vorher vs. Unter Therapie), den 50-%-Responder-Status und prüft auf Wearing-Off.",
+          },
+        ],
+      },
+      {
+        id: "set-doctor",
+        shortLabel: "Arzt-Freigabe",
+        heading: "Arzt-Zugang (Nur-Lesen per Link & PIN) & Zugriffs-Log",
+        visual: "doctor_share_card",
+        items: [
+          {
+            term: "Neuen Arzt-Link + PIN erzeugen & persönliche Bereiche pro Arzt sperren",
+            desc: "Normale klinische Einträge (Attacken, NRS, Kopfbereiche, Begleitsymptome, Medikation/Hilfen & Wetter/Luftdruck) sind immer enthalten. Persönliche Bereiche (KI-Agent, Ernährung & Auslöser, Standort/GPS/Geo-Heatmap, persönliche Notizen sowie Geburtsdatum im PDF) kannst du pro Arzt beim Erstellen oder jederzeit nachträglich per Klick auf die Freigabe-Pills verwehren – strikt serverseitig für Web, KI und PDF.",
+          },
+          {
+            term: "Aktivitäts- & Arzt-Zugriffsprotokoll (inkl. CSV-Export)",
+            desc: "Protokolliert alle Aktionen mit sekundengenauem Zeitstempel – Arzt-Zugriffe besonders detailliert (Link-Aufruf, PIN-Fehlversuche, Zeitraum, PDF-Exporte, IP & Gerät).",
+          },
+        ],
+      },
+      {
+        id: "set-diary",
+        shortLabel: "Tagebuch & Ansicht",
+        heading: "Ansicht für Verlauf / Tagebuch & Erscheinungsbild",
+        visual: "diary_mode_switch",
+        items: [
+          {
+            term: "Klassisch (Liste) vs. Tagebuch (Kalender)",
+            desc: "Schaltet den Tab „Verlauf“ wahlweise auf die gewohnte Liste (Standard) oder den Tagebuch-Modus (2-Spalten-Tageskalender · Wochen-Buch Mo–Mi/Do–So · Monat · Jahr · Liste) um.",
+          },
+          {
+            term: "System / Dunkel / Hell",
+            desc: "Der dunkle Modus ist besonders augenschonend bei akuten Kopfschmerzen oder Lichtempfindlichkeit.",
+          },
+        ],
+      },
+      {
+        id: "set-ai",
+        shortLabel: "KI-Agent",
+        heading: "KI-Kausalitäts-Agent (Ollama · Gemini · Anthropic · ChatGPT)",
+        visual: "ai_causality_panel",
+        items: [
+          {
+            term: "Lokales Ollama (100 % privat)",
+            desc: "Verbindet ein lokal auf deinem Mac / Mac mini laufendes Ollama-Modell (in Docker/OrbStack über http://host.docker.internal:11434). Mit „Verbindung testen & Modelle laden“ werden installierte Modelle automatisch erkannt – es verlassen keinerlei Daten dein Heimnetz.",
+          },
+          {
+            term: "Cloud-API-Keys (Gemini, Anthropic Claude, OpenAI / ChatGPT)",
+            desc: "API-Keys werden mit AES-256-GCM verschlüsselt in PostgreSQL gespeichert und niemals im Klartext zurückgesendet. Bei aktivierter Cloud-Anonymisierung (Standard) werden Name, Geburtsdatum und exakte GPS-Orte vor dem Versand automatisch entfernt.",
+          },
+        ],
+      },
+      {
+        id: "set-profile",
+        shortLabel: "Profil, Ort & Tags",
+        heading: "Patientendaten, Standard-Ort, Tags & Konten",
+        items: [
+          {
+            term: "Patientendaten (Name & optionales Geburtsdatum)",
+            desc: "Erscheinen im Kopfbereich des exportierten Arzt-PDFs zur eindeutigen Zuordnung in der Patientenakte.",
+          },
+          {
+            term: "Standard-Ort (Wetter-Fallback & Zeitstrahl)",
+            desc: "Liefert den durchgehenden stündlichen Luftdruckverlauf im Zeitstrahl und dient als Fallback, wenn GPS aus ist.",
+          },
+          {
+            term: "Gespeicherte Tags, Passwort & Patienten-Konten (Admin)",
+            desc: "Klick auf einen Tag archiviert oder reaktiviert ihn. Als Admin kannst du weitere getrennte Konten (z. B. für Familienmitglieder) anlegen.",
+          },
+        ],
+      },
+    ],
+  },
+
+  auth: {
+    title: "Hilfe: Anmeldung & Ersteinrichtung",
+    intro:
+      "Alle deine Gesundheitsdaten bleiben auf deinem eigenen Server in deiner PostgreSQL-Datenbank. Es gibt keine offene Internet-Registrierung.",
+    sections: [
+      {
+        id: "auth-fields",
+        shortLabel: "Zugangsdaten",
+        heading: "Felder & Sicherheit",
+        items: [
+          {
+            term: "Benutzername oder E-Mail",
+            desc: "Dein frei gewählter Login-Name oder deine E-Mail-Adresse (erlaubt sind Buchstaben, Zahlen sowie @ . _ + -).",
+          },
+          {
+            term: "Anzeigename (nur bei Ersteinrichtung)",
+            desc: "Erscheint als Patientenname in der App, in der Arzt-Ansicht und im PDF-Bericht.",
+          },
+          {
+            term: "Passwort & Rate-Limiting",
+            desc: "Mindestens 8 Zeichen, sicher mit scrypt gehasht und gegen Fehlversuche geschützt.",
+          },
+          {
+            term: "Standard-Ort für Wetter (optional)",
+            desc: "Einfach eine Stadt eintippen (z. B. Nürnberg) oder „GPS nutzen“ klicken – die Koordinaten für automatisches Wetter und Luftdruck werden automatisch ermittelt.",
+          },
+        ],
+      },
+    ],
+  },
+
+  doctor_pin: {
+    title: "Hilfe: Arzt-Freigabe öffnen",
+    intro:
+      "Dieser persönliche Freigabe-Link gewährt Ihnen zeitlich begrenzten Nur-Lese-Zugriff auf die Kopfschmerz-Auswertungen Ihrer Patientin / Ihres Patienten.",
+    sections: [
+      {
+        id: "docpin-info",
+        shortLabel: "Zugang",
+        heading: "Hinweise zum Zugang",
+        visual: "doctor_share_card",
+        items: [
+          {
+            term: "6-stellige Zugangs-PIN",
+            desc: "Die PIN erhalten Sie direkt von der Patientin / dem Patienten. Nach Eingabe öffnen sich Zeitstrahl, Kopf-Heatmap, Korrelationen, 2h-Wirkungsanalyse und der A4-PDF-Export.",
+          },
+          {
+            term: "Datenschutz & Nur-Lesen",
+            desc: "Einträge können nicht verändert oder gelöscht werden. Nach Ablauf der Gültigkeit oder Widerruf wird der Link sofort ungültig; alle Zugriffe werden im Patienten-Log protokolliert.",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+interface ViewHelpButtonProps {
+  view: HelpViewId;
+  className?: string;
+}
+
+export function ViewHelpButton({ view, className = "" }: ViewHelpButtonProps) {
+  const [open, setOpen] = useState(false);
+  const topic = HELP_CONTENT[view];
+
+  function jumpToSection(secId: string) {
+    const el = document.getElementById(`help-sec-${secId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`Hilfe zu dieser Ansicht öffnen: ${topic.title}`}
+        title="Hilfe & Erklärung dieser Ansicht"
+        className={`inline-flex items-center justify-center w-8 h-8 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--brand)] hover:border-[var(--brand)] transition shrink-0 ${className}`}
+      >
+        <HelpCircle className="w-4 h-4" />
+      </button>
+
+      <NativeDialog open={open} onClose={() => setOpen(false)} title={topic.title}>
+        <div className="flex flex-col gap-5 text-xs leading-relaxed">
+          <p className="text-[var(--text-muted)] text-sm">{topic.intro}</p>
+
+          {/* Schnelle Sprung-Navigation innerhalb der Hilfe (ab 2 Abschnitten) */}
+          {topic.sections.length > 1 && (
+            <nav
+              aria-label="Inhalt dieser Hilfe"
+              className="flex flex-wrap gap-1.5 pb-2 border-b border-[var(--border)]"
+            >
+              {topic.sections.map((sec) => (
+                <button
+                  key={`nav-${sec.id}`}
+                  type="button"
+                  onClick={() => jumpToSection(sec.id)}
+                  className="rounded-full px-2.5 py-1 text-[11px] font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] hover:text-[var(--brand)] transition"
+                >
+                  {sec.shortLabel}
+                </button>
+              ))}
+            </nav>
+          )}
+
+          {topic.sections.map((sec) => (
+            <section
+              key={sec.id}
+              id={`help-sec-${sec.id}`}
+              className="flex flex-col gap-2.5 scroll-mt-4"
+            >
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--brand)]">
+                {sec.heading}
+              </h2>
+
+              {/* Passendes Mini-Bild / Vorschau-Grafik zu diesem Abschnitt */}
+              {sec.visual && <HelpVisual id={sec.visual} />}
+
+              <dl className="flex flex-col gap-2">
+                {sec.items.map((item) => (
+                  <div
+                    key={item.term}
+                    className="rounded-xl p-3 bg-[var(--surface-elevated)] border border-[var(--border)]"
+                  >
+                    <dt className="font-semibold text-[var(--text)] mb-0.5">
+                      {item.term}
+                    </dt>
+                    <dd className="text-[var(--text-muted)]">{item.desc}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950"
+            >
+              Verstanden
+            </button>
+          </div>
+        </div>
+      </NativeDialog>
+    </>
+  );
+}

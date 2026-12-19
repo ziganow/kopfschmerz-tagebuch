@@ -1,0 +1,57 @@
+# Produktions-Setup für Mac mini (PostgreSQL 16 + Next.js App + Tailscale Sidecar mit Funnel)
+# Erreichbar unter: https://kopf.nutria-hamlet.ts.net
+# Start: docker compose up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kopfschmerz-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-kopfschmerz}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Bitte POSTGRES_PASSWORD in .env setzen}
+      - POSTGRES_DB=${POSTGRES_DB:-kopfschmerz}
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kopfschmerz} -d ${POSTGRES_DB:-kopfschmerz}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: kopfschmerz-tailscale
+    hostname: ${TS_HOSTNAME:-kopf}
+    restart: unless-stopped
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:?Bitte TS_AUTHKEY in .env setzen}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      - TS_SERVE_CONFIG=/config/tailscale-serve.json
+      - TS_EXTRA_ARGS=--advertise-tags=tag:container
+    volumes:
+      - ./tailscale-state:/var/lib/tailscale
+      - ./deploy/tailscale-serve.json:/config/tailscale-serve.json:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  app:
+    container_name: kopfschmerz-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tailscale:
+        condition: service_started
+    environment:
+      - NODE_ENV=production
+      - TZ=Europe/Berlin
+      - DATABASE_URL=postgres://${POSTGRES_USER:-kopfschmerz}:${POSTGRES_PASSWORD:?Bitte POSTGRES_PASSWORD in .env setzen}@postgres:5432/${POSTGRES_DB:-kopfschmerz}
+      - SESSION_SECRET=${SESSION_SECRET:?Bitte SESSION_SECRET in .env setzen}
+      - APP_ORIGIN=${APP_ORIGIN:-https://kopf.nutria-hamlet.ts.net}
+      - SECURE_COOKIES=true

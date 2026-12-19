@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="10" y1="118" x2="118" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1736" />
+      <stop offset="55%" stop-color="#0c4a6e" />
+      <stop offset="100%" stop-color="#0ea5e9" />
+    </linearGradient>
+    <linearGradient id="pulse" x1="34" y1="62" x2="94" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="48%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="headFill" x1="64" y1="26" x2="64" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.08" />
+    </linearGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#bg)" />
+
+  <!-- Zarter Barometer-/Wetter-Bogen über dem Kopf -->
+  <path
+    d="M34 34 A 42 42 0 0 1 94 34"
+    stroke="#7dd3fc"
+    stroke-opacity="0.65"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    stroke-dasharray="2 7"
+  />
+
+  <!-- Minimalistische Kopf-Silhouette -->
+  <path
+    d="M64 28 C46 28 34 41 34 58 C34 71 40 80 48 86 L48 97 C48 100 50.5 102 53.5 102 L74.5 102 C77.5 102 80 100 80 97 L80 86 C88 80 94 71 94 58 C94 41 82 28 64 28 Z"
+    fill="url(#headFill)"
+    stroke="#e0f2fe"
+    stroke-opacity="0.9"
+    stroke-width="3.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Neurologische Schmerz-/Pulswelle quer durch Schläfe & Stirn -->
+  <path
+    d="M38 62 L49 62 L55 46 L63 76 L71 53 L76 62 L90 62"
+    stroke="url(#pulse)"
+    stroke-width="5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Kleiner Leuchtpunkt am Peak -->
+  <circle cx="55" cy="46" r="3.8" fill="#fbbf24" />
+</svg>

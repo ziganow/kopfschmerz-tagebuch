@@ -1,0 +1,10 @@
+node_modules
+.next
+data
+pgdata
+backups
+tailscale-state
+.env
+.env.local
+.git
+*.log

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.kopfschmerz.docker</string>
+
+  <!-- Benutzer auf dem Mac mini anpassen (z.B. alexeyziganow) -->
+  <key>UserName</key>
+  <string>REPLACE_WITH_MACMINI_USER</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PROJECT_DIR</key>
+    <string>/opt/kopfschmerz</string>
+  </dict>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/opt/kopfschmerz/deploy/start-headless.sh</string>
+  </array>
+
+  <!-- Startet direkt beim Booten des Mac mini, OHNE dass sich jemand einloggen muss -->
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/tmp/kopfschmerz-launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/kopfschmerz-launchd.err.log</string>
+</dict>
+</plist>
