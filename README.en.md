@@ -5,7 +5,7 @@
 > 📖 **Full User Guide (GitHub Pages — EN & DE with screenshots, Mermaid diagrams & medical glossary):**  
 > **[https://ziganow.github.io/kopfschmerz-tagebuch/en/](https://ziganow.github.io/kopfschmerz-tagebuch/en/)** (Landing: [https://ziganow.github.io/kopfschmerz-tagebuch/](https://ziganow.github.io/kopfschmerz-tagebuch/))
 
-Self-hosted, neurology-oriented headache & migraine diary (**ICHD-3 / DMKG / DGN**) built as a multilingual (**DE / EN**) **Progressive Web App (PWA)** for **iPhone** (no Apple Developer Account required) and **Desktop**, backed by **PostgreSQL 16**:
+Self-hosted, neurology-oriented headache & migraine diary (**ICHD-3 / DMKG / DGN**) built as a multilingual (**DE / EN**) **Progressive Web App (PWA)** for **iPhone** (no Apple Developer Account required) and any device, backed by **PostgreSQL 16**. Runs on your own computer (Linux, macOS, Windows) or home server — full data ownership without cloud:
 
 * **1-Tap Start / Stop & Headache Types:** Track `Headache`, `Migraine`, `Migraine + Aura`, and `Cluster` with automatic timestamp, **GPS / Elevation (m ASL)**, and **Weather / Sea-Level Pressure (MSLP)** capture (high/low pressure, 3h/24h pressure drop, rain/snow/sun via Open-Meteo).
 * **Interactive Head Diagram (Front & Back):** 13 clickable anatomical regions with a floating **per-region level slider (0–10)**, overall NRS 0–10 slider, and intermediate readings for the **IHS 2-hour efficacy endpoint**.
@@ -16,9 +16,9 @@ Self-hosted, neurology-oriented headache & migraine diary (**ICHD-3 / DMKG / DGN
 
 ---
 
-## 1. Local Development on MacBook (OrbStack / Docker)
+## 1. Local Development (Docker Desktop / OrbStack / Colima)
 
-Prerequisite: **OrbStack** (or Docker) running.
+**Prerequisite:** Docker running on your machine (Linux, macOS, or Windows).
 
 ```bash
 # Build & start PostgreSQL 16 + Next.js app container
@@ -26,8 +26,8 @@ docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 Then open:
-* **`https://kopfschmerz.orb.local`** *(automatic OrbStack HTTPS — ideal for testing GPS & PWA)*
-* **`http://localhost:3000`**
+* **`http://localhost:3000`** — Local access from this machine only
+* **`https://kopfschmerz.orb.local`** — (OrbStack only) Automatic HTTPS for iOS PWA testing
 
 PostgreSQL data is persisted in `./pgdata` (tables are created automatically on startup). On first launch, create your admin account. To populate an isolated 2-year demo account (`demo` / `demo_01`) with Aimovig, Cannabis/CBD, and weather patterns:
 
@@ -40,17 +40,26 @@ DATABASE_URL=postgres://kopfschmerz:kopfschmerz_dev_pw@kopfschmerz-db-dev.orb.lo
 
 ## 2. Install on iPhone like a Native App (PWA)
 
-1. Open your HTTPS URL (e.g. `https://kopf.nutria-hamlet.ts.net`) in **Safari** on iPhone.
+1. Open your HTTPS URL (e.g. `https://kopf.{your-tailnet}.ts.net` with Tailscale) in **Safari** on iPhone.
 2. Tap **Share** → **Add to Home Screen**.
 3. Allow **Location Access** once when starting your first episode for automatic GPS + elevation + weather capture.
 4. Optionally configure your default city under *More → Default Location* for continuous hourly pressure timelines.
 
 ---
 
-## 3. Production Hosting on Mac mini (Headless Service + Tailscale)
+## 3. Production with Tailscale (Worldwide Access)
 
-See the complete step-by-step deployment guide (Tailscale Funnel, `.env`, `LaunchDaemon` without macOS GUI login, backups) in the online documentation:
-* **[Self-Hosting, Docker, Mac mini & Tailscale Guide](https://ziganow.github.io/kopfschmerz-tagebuch/en/self-hosting.html)**
+For worldwide access from anywhere, we use **Tailscale** — a secure, private mesh network without traditional VPN complexity.
+
+**Complete deployment guide available:**
+* **[Self-Hosting, Docker & Tailscale Guide](https://ziganow.github.io/kopfschmerz-tagebuch/en/self-hosting.html)** — Tailscale setup, Docker on Linux/macOS/Windows, automatic autostart, backups & restoration.
+
+**Quick summary:**
+1. Install [Tailscale](https://tailscale.com) on your devices (iPhone, laptop, server)
+2. Enable MagicDNS + HTTPS Certificates in [Tailscale Admin Console](https://login.tailscale.com/admin/dns)
+3. Create Auth Key with tag `tag:container`
+4. Run `docker compose up -d --build` with `.env` configured
+5. Access app at `https://kopf.{your-tailnet}.ts.net` from all Tailscale devices
 
 ---
 
