@@ -33,8 +33,40 @@ const HELP_CONTENT_DE: Record<HelpViewId, HelpTopic> = {
   now: {
     title: "Hilfe: Jetzt (Schnell-Erfassung)",
     intro:
-      "Hier erfasst du akute Kopfschmerzen mit einem Knopfdruck, passt Stärke und Schmerzorte während einer laufenden Attacke an und dokumentierst Medikamente, Prophylaxe, Hilfen oder mögliche Auslöser.",
+      "„Jetzt“ gibt es in drei Stufen: Einfach (geführt), Erweitert und Profi. In allen drei Ansichten werden exakt dieselben Daten gespeichert – du kannst jederzeit wechseln. Im Einfachen Modus führt dich ein Assistent Schritt für Schritt durch Start, Verlauf und Ende einer Attacke.",
     sections: [
+      {
+        id: "now-modes",
+        shortLabel: "Ansichten & Assistent",
+        heading: "Drei Ansichten (Einfach · Erweitert · Profi) & der Assistent",
+        visual: "view_mode_wizard",
+        items: [
+          {
+            term: "Umschalter Einfach / Erweitert / Profi",
+            desc: "Der Umschalter ist immer sichtbar: oben im Seitenmenü (Desktop) bzw. in der mobilen Kopfzeile sowie in den Einstellungen unter „Bedienung“. Die Auswahl wird pro Konto gespeichert (Standard: Einfach).",
+          },
+          {
+            term: "Einfach = geführter Assistent",
+            desc: "Start-Reihenfolge: Typ → Ort & Stärke (Kopfkarte + Regler) → Zusatzangaben (typ-adaptiv) → Befinden (körperlich/emotional) → Notiz → Gegessen/Medikamente/Einflüsse → Start. Alle Zusatzschritte sind optional und überspringbar. Während einer Attacke: „Stärke erfassen“ und „Medikament oder Hilfe eintragen“ (mit Zeitpunkt, auch rückwirkend).",
+          },
+          {
+            term: "Beenden auf zwei Wegen",
+            desc: "„Einfach beenden“ fragt nur die Endstärke ab (0 = schmerzfrei) und ist in einem Schritt fertig. „Beenden + Details“ fragt zusätzlich, was geholfen hat oder es beendet hat (Medikament, Ablenkung, Ruhe, Schlaf, Kälte/Wärme …) und bestätigt dann.",
+          },
+          {
+            term: "Abbrechen & eigene Einträge anlegen",
+            desc: "Das X oben rechts in jedem Assistenten-Schritt (Einfach wie Kalender) bricht den Vorgang ab, ohne zu speichern. Eigene Einträge lassen sich in jedem passenden Schritt anlegen: Unter den Tag-Kacheln legt „Neuen Eintrag hinzufügen“ pro Kategorie ein eigenes Medikament, eine Prophylaxe, Hilfe, Speise oder einen Auslöser an (mit optionaler Dosis); im Symptom- und Befinden-Schritt ergänzt „Eigenes Symptom/Befinden hinzufügen“ eigene Einträge. Alles erscheint sofort als ausgewählte Kachel.",
+          },
+          {
+            term: "Erweitert & Profi",
+            desc: "Erweitert zeigt kompakt nur die Kern-Felder (Kopfschmerzart, Stärke, Kopfbereiche, Medikamenten-/Hilfen-Chips, Start/Stop). Profi zeigt zusätzlich das Notizfeld, alle ICHD-3-Begleitsymptome, Charakter, Alltagsbeeinträchtigung und das eigenständige Speichern von Begleitinfos ohne Kopfschmerz.",
+          },
+          {
+            term: "Daten bleiben über alle Ansichten gleich",
+            desc: "Die Ansicht ist reine Darstellung: Egal welcher Modus, alle Einträge landen in denselben Tabellen (Episoden, Messpunkte, Ereignisse). Beim Wechseln der Ansicht geht nichts verloren.",
+          },
+        ],
+      },
       {
         id: "now-weather",
         shortLabel: "Wetter & MSLP",
@@ -161,8 +193,8 @@ const HELP_CONTENT_DE: Record<HelpViewId, HelpTopic> = {
             desc: "Links 6:00–14:30 Uhr, rechts 15:00–23:30 Uhr (über „24 Std“ erweiterbar auf 0:00–23:30). Kräftige Linien markieren volle Stunden, feine Linien halbe Stunden.",
           },
           {
-            term: "Doppelklick auf jede 30-Min.-Zeile (intelligenter 3-Schritt-Assistent)",
-            desc: "Ein Doppelklick auf z. B. 13:30 (oder Antippen → „+ Eintragen“ auf dem Handy) öffnet den ruhigen Schritt-Assistenten: 1. Kopfschmerzart, Stärke & Uhrzeit, 2. Interaktiver Schädel, 3. Kontextabhängige Begleitsymptome & häufigste Hilfen/Medikamente. Du kannst schon nach Schritt 1 oder 2 direkt speichern.",
+            term: "Doppelklick auf jede 30-Min.-Zeile (geführter Assistent)",
+            desc: "Ein Doppelklick auf z. B. 13:30 (oder Antippen → „+ Eintragen“ auf dem Handy) öffnet denselben geführten Ablauf wie im Einfach-Modus: 1. Kopfschmerzart, 2. Ort & Stärke (Kopfkarte + Regler), 3. typ-adaptive Zusatzangaben, 4. Befinden, 5. Notiz, 6. Gegessen/Medikamente/Einflüsse. Datum & Uhrzeit sind vorbelegt und jederzeit änderbar; „Direkt speichern“ geht schon ab Schritt 1. Für reine Begleitinfos ohne Kopfschmerz oben auf „Notiz / Prophylaxe“ umschalten.",
           },
           {
             term: "Doppelklick auf bestehenden Eintrag",
@@ -290,6 +322,10 @@ const HELP_CONTENT_DE: Record<HelpViewId, HelpTopic> = {
           {
             term: "7 Wetter-Faktoren vs. Basisrate (Risiko-Faktor ×)",
             desc: "Vergleicht deine Attacken mit dem tatsächlichen Gesamtwetter (3h-Druckabfall, 24h-Druckumschwung, Tief-/Hochdruck, 24h-Temperatur-Umschwung, Luftfeuchte ≥ 80 %, Niederschlag/Gewitter). Ab 1,8× (und mind. 5 Episoden) wird eine statistische Auffälligkeit hervorgehoben.",
+          },
+          {
+            term: "Wetter-Vorlauf (1–3 Tage) & Trefferquote",
+            desc: "Prüft, ob deine Attacken einem Wetterumschwung (Kombination aus Druck-, Temperatur- und Regenwechsel) 1–3 Tage vorausgehen: Anteil der Attacken mit folgendem Umschwung (Vorlauf-Risiko vs. Basisrate) samt Verteilung auf Tag 1/2/3 und wie oft die „Vorhersage“ stimmte (Trefferquote bei den Wetterumschwüngen).",
           },
           {
             term: "3-Spuren-Zeit-Heatmap & 2D-Matrix (Höhe × Luftdruck)",
@@ -447,9 +483,17 @@ const HELP_CONTENT_DE: Record<HelpViewId, HelpTopic> = {
       {
         id: "set-diary",
         shortLabel: "Tagebuch & Ansicht",
-        heading: "Ansicht für Verlauf / Tagebuch & Erscheinungsbild",
+        heading: "Bedien-Ansicht, Verlauf/Tagebuch & Erscheinungsbild",
         visual: "diary_mode_switch",
         items: [
+          {
+            term: "Bedienung (Einfach / Erweitert / Profi)",
+            desc: "Schaltet die Erfassung unter „Jetzt“ um: Einfach = geführter Assistent, Erweitert = kompakte Einzelseite, Profi = volle Detailansicht. Rein darstellend – die Auswahl wird pro Konto gespeichert und ändert keine Daten.",
+          },
+          {
+            term: "Häufige & zuletzt genutzte Tags vorauswählen",
+            desc: "Optionaler Schalter: Ist er aktiv, sind im Assistenten die häufigsten und zuletzt gewählten Medikamente/Hilfen/Ernährung/Auslöser bereits vorausgewählt (sortiert nach Nutzungshäufigkeit). Jede Vorauswahl lässt sich jederzeit wieder abwählen – praktisch für immer wiederkehrende Einträge auf dem iPhone.",
+          },
           {
             term: "Klassisch (Liste) vs. Tagebuch (Kalender)",
             desc: "Schaltet den Tab „Verlauf“ wahlweise auf die gewohnte Liste (Standard) oder den Tagebuch-Modus (2-Spalten-Tageskalender · Wochen-Buch Mo–Mi/Do–So · Monat · Jahr · Liste) um.",
@@ -558,8 +602,40 @@ const HELP_CONTENT_EN: Record<HelpViewId, HelpTopic> = {
   now: {
     title: "Help: Now (Quick Log)",
     intro:
-      "Log acute headaches with one tap, adjust intensity and pain locations during an ongoing attack, and record medications, prophylaxis, reliefs, or possible triggers.",
+      "“Now” comes in three tiers: Simple (guided), Advanced and Pro. All three views store exactly the same data — you can switch at any time. In Simple mode a wizard guides you step by step through starting, tracking and ending an attack.",
     sections: [
+      {
+        id: "now-modes",
+        shortLabel: "Views & Wizard",
+        heading: "Three Views (Simple · Advanced · Pro) & the Wizard",
+        visual: "view_mode_wizard",
+        items: [
+          {
+            term: "Simple / Advanced / Pro switcher",
+            desc: "The switcher is always visible: at the top of the sidebar (desktop) or in the mobile header, and in Settings under “Usability”. Your choice is saved per account (default: Simple).",
+          },
+          {
+            term: "Simple = guided wizard",
+            desc: "Start order: type → location & intensity (head map + slider) → additional details (type-adaptive) → well-being (physical/emotional) → note → food/medication/influences → start. All additional steps are optional and skippable. During an attack: “Record intensity” and “Log medication or help” (with a timestamp, also retroactively).",
+          },
+          {
+            term: "Ending two ways",
+            desc: "“End simply” only asks for the final intensity (0 = pain-free) and is done in a single step. “End + details” additionally asks what helped or ended it (medication, distraction, rest, sleep, cold/warm …) and then confirms.",
+          },
+          {
+            term: "Cancel & create your own entries",
+            desc: "The X at the top right of every assistant step (Simple and calendar) cancels the flow without saving. You can create your own entries in every matching step: below the tag chips, “Add a new entry” creates your own medication, prophylaxis, relief, food, or trigger per category (with optional dosage); on the symptom and well-being step, “Add custom symptom/well-being” adds your own entries. Everything appears immediately as a selected chip.",
+          },
+          {
+            term: "Advanced & Pro",
+            desc: "Advanced compactly shows only the core fields (headache type, intensity, head regions, medication/relief chips, start/stop). Pro additionally shows the notes field, all ICHD-3 associated symptoms, character, daily impairment, and standalone context entries without a headache.",
+          },
+          {
+            term: "Data stays identical across all views",
+            desc: "The view is presentation only: whichever mode you use, all entries go into the same tables (episodes, readings, events). Nothing is lost when you switch views.",
+          },
+        ],
+      },
       {
         id: "now-weather",
         shortLabel: "Weather & MSLP",
@@ -686,8 +762,8 @@ const HELP_CONTENT_EN: Record<HelpViewId, HelpTopic> = {
             desc: "Left column 06:00–14:30, right column 15:00–23:30 (expandable to 00:00–23:30 via '24h'). Bold lines mark full hours, fine lines half hours.",
           },
           {
-            term: "Double-click any 30-min slot (Smart 3-Step Assistant)",
-            desc: "Double-clicking e.g. 13:30 (or tapping → '+ Log' on mobile) opens a calm 3-step assistant: 1. Headache type, intensity & time, 2. Interactive head map, 3. Context-aware symptoms & most used reliefs/meds. You can save right after step 1 or 2.",
+            term: "Double-click any 30-min slot (guided assistant)",
+            desc: "Double-clicking e.g. 13:30 (or tapping → '+ Log' on mobile) opens the same guided flow as Simple mode: 1. headache type, 2. location & intensity (head map + slider), 3. type-adaptive details, 4. well-being, 5. note, 6. food/medication/influences. Date & time are pre-filled and editable any time; 'Save now' works from step 1. For standalone context entries without a headache, switch to 'Note / Prophylaxis' at the top.",
           },
           {
             term: "Double-click an existing entry",
@@ -815,6 +891,10 @@ const HELP_CONTENT_EN: Record<HelpViewId, HelpTopic> = {
           {
             term: "7 Weather Factors vs. Baseline (Risk Ratio ×)",
             desc: "Compares attack frequency against actual background weather (3h pressure drop, 24h pressure swing, low/high pressure, 24h temp swing, humidity ≥ 80%, rain/storm). Highlighted from ≥ 1.8× with ≥ 5 episodes.",
+          },
+          {
+            term: "Weather Lead Time (1–3 days) & Hit Rate",
+            desc: "Checks whether your attacks precede a weather change (combination of pressure, temperature, and rain) by 1–3 days: share of attacks with a following change (lead-time risk vs. baseline) with a day 1/2/3 breakdown, and how often the \u201cforecast\u201d was correct (hit rate across weather changes).",
           },
           {
             term: "3-Track Time Heatmap & 2D Matrix (Altitude × Pressure)",
@@ -972,9 +1052,17 @@ const HELP_CONTENT_EN: Record<HelpViewId, HelpTopic> = {
       {
         id: "set-diary",
         shortLabel: "Diary & Theme",
-        heading: "History / Diary View & Appearance",
+        heading: "Usability, History / Diary View & Appearance",
         visual: "diary_mode_switch",
         items: [
+          {
+            term: "Usability (Simple / Advanced / Pro)",
+            desc: "Switches logging under “Now”: Simple = guided wizard, Advanced = compact single page, Pro = full detail view. Presentation only — your choice is saved per account and never changes any data.",
+          },
+          {
+            term: "Pre-select frequent & recent tags",
+            desc: "Optional switch: when on, the wizard already pre-selects your most frequent and most recently chosen medications/aids/nutrition/triggers (sorted by usage count). Any pre-selection can be un-ticked at any time — handy for recurring entries on the iPhone.",
+          },
           {
             term: "Classic (List) vs. Diary (Calendar)",
             desc: "Switches the History tab between the classic list (default) and Diary mode (2-column Day calendar · Week book Mon–Wed/Thu–Sun · Month · Year · List).",

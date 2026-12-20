@@ -56,20 +56,22 @@ Zeigt das komplette Kalenderjahr als 12 kompakte Monatsblöcke mit Farbpunkten j
 
 ---
 
-## 3. Intelligenter 3-Schritt-Assistent (Doppelklick)
+## 3. Geführter Eintrag-Assistent (Doppelklick)
 
-Wenn du im Tages-, Wochen- oder Monatskalender auf eine freie Zeitzeile **doppelklickst** (auf dem iPhone: einmal antippen → **„+ Eintragen“**), öffnet sich der ruhige **3-Schritt-Assistent**:
+Wenn du im Tages-, Wochen- oder Monatskalender auf eine freie Zeitzeile **doppelklickst** (auf dem iPhone: einmal antippen → **„+ Eintragen“**), öffnet sich derselbe geführte Ablauf wie im **Einfach-Modus** der Ansicht „Jetzt“:
 
-1. **Schritt 1 — Was, wann & wie stark?**
-   Wähle Kopfschmerzart (Kopfschmerz, Migräne, Migräne + Aura, Cluster), Start-/Endzeit (vorbelegt mit deiner angeklickten 30-Minuten-Zeile!) und Gesamt-NRS.
-2. **Schritt 2 — Wo genau am Kopf?**
-   Tippe die betroffenen Regionen am interaktiven Schädel an und justiere bei Bedarf die einzelnen Bereichs-Stärken.
-3. **Schritt 3 — Begleitsymptome, Medikamente & Auslöser**
-   Zeigt kontextabhängig die passendsten Begleitsymptome und deine häufigsten Akutmedikamente, Hilfen (inkl. Cannabis/CBD) sowie Auslöser.
+1. **Kopfschmerzart** — Kopfschmerz, Migräne, Migräne + Aura oder Cluster.
+2. **Ort & Stärke** — betroffene Regionen am interaktiven Schädel antippen (mit Bereichs-Stärken) plus Gesamt-NRS 0–10.
+3. **Zusatzangaben (typ-adaptiv)** — Schmerzcharakter, Begleit-, Aura- und autonome Symptome; die für die gewählte Kopfschmerzart typischen Gruppen stehen oben. Über **„Eigenes Symptom hinzufügen“** ergänzt du eigene Einträge, die sofort als ausgewählte Kachel erscheinen.
+4. **Befinden** — körperlicher & emotionaler Zustand (z. B. Stress, Schlaf, Anstrengung); auch hier kannst du mit **„Eigenes Befinden hinzufügen“** eigene Einträge anlegen.
+5. **Notiz** — freies Textfeld.
+6. **Gegessen, Medikamente, Einflüsse** — Ernährung, Medikamente und mögliche Auslöser. Die Einträge sind nach **Nutzungshäufigkeit** sortiert (Häufigstes zuerst, dann zuletzt Genutztes). Optional lassen sich in **Mehr → Einstellungen → Bedienung** die häufigsten und zuletzt gewählten Einträge **vorauswählen** (jederzeit abwählbar) — praktisch für immer wiederkehrende Einträge auf dem iPhone. Über die Schaltfläche **„Neuen Eintrag hinzufügen“** legst du direkt im Schritt ein eigenes Element an (z. B. ein Medikament mit Dosis) — es wird sofort gespeichert und ausgewählt.
+
+Datum & Uhrzeit sind mit deiner angeklickten 30-Minuten-Zeile vorbelegt (inkl. „Läuft noch“) und jederzeit änderbar. Für reine Begleitinfos ohne Kopfschmerz schaltest du oben auf **„Notiz / Prophylaxe“** um.
 
 :::{tip}
 **Kein Zwang zur Vollständigkeit:**
-Du musst nicht alle drei Schritte durchklicken — du kannst bereits nach **Schritt 1** oder **Schritt 2** direkt auf **„Speichern“** tippen!
+Alle Zusatzschritte (3–5) sind optional und überspringbar. Mit **„Direkt speichern“** kannst du schon ab Schritt 1 alles sichern, was du bereits eingetragen hast. Und mit dem **X oben rechts** brichst du den Assistenten jederzeit ab, ohne etwas zu speichern.
 :::
 
 Ein **Doppelklick auf einen bestehenden Eintrag** (oder das Stift-Symbol in der Liste) öffnet jederzeit die vollständige Bearbeitung: Zeiten korrigieren, Zwischen-Messpunkte ergänzen (z. B. 2h nach Medikamenteneinnahme), Kopfbereiche anpassen oder Notizen hinzufügen.

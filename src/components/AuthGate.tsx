@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Lock, MapPin, ShieldCheck } from "lucide-react";
 import type { UserProfile } from "@/lib/client-types";
-import { LanguageToggle, useI18n } from "@/lib/i18n";
+import { LanguageToggle, ThemeToggle, useI18n } from "@/lib/i18n";
 import { ViewHelpButton } from "./ViewHelpButton";
 import { BrandLogo } from "./BrandLogo";
 
@@ -121,6 +121,7 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <ThemeToggle compact />
             <LanguageToggle compact />
             <ViewHelpButton view="auth" />
           </div>

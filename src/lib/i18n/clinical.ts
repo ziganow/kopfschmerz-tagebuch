@@ -5,6 +5,7 @@ import {
   HEADACHE_TYPE_MAP,
   IMPAIRMENT_LABELS,
   interpretWmoCode,
+  parseCustomSymptomId,
   PROPHYLAXIS_CATEGORY_LABELS,
   TAG_CATEGORY_LABELS,
   type HeadacheType,
@@ -136,12 +137,32 @@ const SYMPTOM_EN: Record<string, string> = {
   fatigue: "Fatigue / exhaustion",
   aura_visual: "Visual aura (flickering / blind spot)",
   aura_sensory: "Sensory / speech aura",
+  aura_motor: "Motor aura (weakness)",
+  aura_brainstem: "Brainstem aura (dizziness / double vision)",
+  aura_retinal: "Retinal aura (monocular vision loss)",
   tearing_red_eye: "Tearing / red eye",
+  eyelid_edema: "Eyelid swelling / oedema",
   nasal_congestion: "Nasal congestion / rhinorrhoea",
+  facial_sweating: "Forehead / facial sweating",
+  flushing: "Facial flushing",
+  ear_fullness: "Ear fullness",
+  miosis_ptosis: "Small pupil / drooping eyelid",
   restlessness: "Restlessness / agitation",
+  wb_stress: "Stress / tension",
+  wb_exhausted: "Exhausted / drained",
+  wb_poor_sleep: "Slept poorly",
+  wb_well_rested: "Well rested",
+  wb_relaxed: "Relaxed",
+  wb_hungry: "Hungry",
+  wb_dehydrated: "Low fluid intake / thirsty",
+  wb_low_mood: "Low mood",
+  wb_screen_time: "Long screen time",
+  wb_exertion: "Physical exertion",
 };
 
 export function getSymptomLabelLoc(id: string, locale: Locale): string {
+  const custom = parseCustomSymptomId(id);
+  if (custom) return custom.text;
   if (locale === "en") return SYMPTOM_EN[id] ?? CLINICAL_SYMPTOM_MAP[id]?.label ?? id;
   return CLINICAL_SYMPTOM_MAP[id]?.label ?? id;
 }
@@ -248,6 +269,16 @@ export function getWeatherLabelLoc(
     label: WEATHER_COND_EN[wmo.condition] ?? wmo.label,
     condition: wmo.condition,
   };
+}
+
+/** Localizes a bare weather condition key (e.g. "rain") without a WMO code. */
+export function getWeatherConditionLabelLoc(
+  condition: string | null | undefined,
+  fallbackDe: string,
+  locale: Locale
+): string {
+  if (locale === "de" || !condition) return fallbackDe;
+  return WEATHER_COND_EN[condition] ?? fallbackDe;
 }
 
 /** Translates built-in German default tag labels for English UI while keeping custom tags verbatim. */

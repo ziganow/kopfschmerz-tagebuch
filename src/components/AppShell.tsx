@@ -17,8 +17,15 @@ import type {
   DiarySubView,
   HistoryDisplayMode,
   TimelinePreferences,
+  ViewMode,
 } from "@/lib/preferences";
-import { useI18n, type Locale } from "@/lib/i18n";
+import { normalizeViewMode } from "@/lib/preferences";
+import {
+  useI18n,
+  LanguageToggle,
+  ThemeToggle,
+  type Locale,
+} from "@/lib/i18n";
 import { AuthGate } from "./AuthGate";
 import { QuickLogView } from "./QuickLogView";
 import { HistoryView } from "./HistoryView";
@@ -26,6 +33,8 @@ import { TimelineChart } from "./TimelineChart";
 import { SettingsView } from "./SettingsView";
 import { ProfileMenu } from "./ProfileMenu";
 import { BrandLogo } from "./BrandLogo";
+import { ViewModeSwitch } from "./ViewModeSwitch";
+import { SimpleWizard } from "./simple/SimpleWizard";
 
 type TabId = "now" | "history" | "analytics" | "settings";
 
@@ -122,6 +131,25 @@ export function AppShell() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ preferences: { locale: nextLocale } }),
+    }).catch(() => {});
+  }, []);
+
+  const handleSaveViewMode = useCallback((viewMode: ViewMode) => {
+    setUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            preferences: {
+              ...(prev.preferences ?? {}),
+              viewMode,
+            },
+          }
+        : prev
+    );
+    fetch("/api/users/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferences: { viewMode } }),
     }).catch(() => {});
   }, []);
 
@@ -237,6 +265,7 @@ export function AppShell() {
 
   const historyMode: HistoryDisplayMode = user.preferences?.historyMode ?? "list";
   const diarySubView: DiarySubView = user.preferences?.diarySubView ?? "day";
+  const viewMode: ViewMode = normalizeViewMode(user.preferences?.viewMode);
 
   const navItems: Array<{
     id: TabId;
@@ -315,13 +344,34 @@ export function AppShell() {
           })}
         </nav>
 
-        <ProfileMenu
-          user={user}
-          variant="sidebar"
-          onAccountSwitched={handleAccountSwitched}
-          onLogout={handleLogout}
-          onLocaleChange={handleSaveLocale}
-        />
+        {/* Always-visible view-mode switcher (Simple / Advanced / Pro) */}
+        <div className="flex flex-col gap-1.5">
+          <span className="px-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            {tr("Ansicht", "View")}
+          </span>
+          <ViewModeSwitch
+            value={viewMode}
+            onChange={handleSaveViewMode}
+            variant="compact"
+            className="self-start"
+          />
+        </div>
+
+        {/* Always-visible appearance controls (theme + language), icons only */}
+        <div className="mt-auto flex flex-col gap-2">
+          <div className="flex items-center justify-center gap-2">
+            <ThemeToggle compact />
+            <LanguageToggle compact onAfterChange={handleSaveLocale} />
+          </div>
+
+          <ProfileMenu
+            user={user}
+            variant="sidebar"
+            onAccountSwitched={handleAccountSwitched}
+            onLogout={handleLogout}
+            onLocaleChange={handleSaveLocale}
+          />
+        </div>
       </aside>
 
       {/* MOBILE TOP HEADER + FIXED NAVIGATION */}
@@ -343,6 +393,15 @@ export function AppShell() {
               {tr("Aktiv", "Active")} ({activeEpisode.latestIntensity}/10)
             </button>
           )}
+        </div>
+
+        {/* Always-visible on mobile: view-mode switcher + theme/language */}
+        <div className="px-3.5 pb-2 flex items-center justify-between gap-1.5">
+          <ViewModeSwitch value={viewMode} onChange={handleSaveViewMode} variant="compact" />
+          <div className="flex items-center gap-1.5">
+            <ThemeToggle compact />
+            <LanguageToggle compact onAfterChange={handleSaveLocale} />
+          </div>
         </div>
 
         <nav
@@ -381,15 +440,25 @@ export function AppShell() {
         key={user.id}
         className="flex-1 min-w-0 w-full max-w-full overflow-x-clip px-3 py-3.5 sm:p-6 pb-20 md:pb-8"
       >
-        {tab === "now" && (
-          <QuickLogView
-            user={user}
-            activeEpisode={activeEpisode}
-            tags={tags}
-            onRefreshAll={loadData}
-            onTagCreated={handleTagCreated}
-          />
-        )}
+        {tab === "now" &&
+          (viewMode === "simple" ? (
+            <SimpleWizard
+              user={user}
+              activeEpisode={activeEpisode}
+              tags={tags}
+              onRefreshAll={loadData}
+              onTagCreated={handleTagCreated}
+            />
+          ) : (
+            <QuickLogView
+              user={user}
+              activeEpisode={activeEpisode}
+              tags={tags}
+              viewMode={viewMode}
+              onRefreshAll={loadData}
+              onTagCreated={handleTagCreated}
+            />
+          ))}
         {tab === "history" && (
           <HistoryView
             episodes={episodes}
@@ -400,6 +469,7 @@ export function AppShell() {
             onChangeDiarySubView={handleSaveDiarySubView}
             onRefreshAll={loadData}
             onTagCreated={handleTagCreated}
+            prefillTags={user.preferences?.prefillTags === true}
           />
         )}
         {tab === "analytics" && (
@@ -413,6 +483,8 @@ export function AppShell() {
           <SettingsView
             user={user}
             tags={tags}
+            viewMode={viewMode}
+            onViewModeChange={handleSaveViewMode}
             onUserUpdated={setUser}
             onRefreshAll={loadData}
             onLogout={handleLogout}

@@ -10,6 +10,13 @@ Die Ansicht **Jetzt** ist dein Cockpit für den Akutfall. Sie ist so gestaltet, 
 Die Ansicht **Jetzt**: Aktuelles Wetter & Meereshöhen-Luftdruck (MSLP), Aimovig-Erinnerungskarte, 1-Tipp-Kopfschmerzart, Start-Button und interaktiver Schädel.
 :::
 
+:::{note}
+**Drei Bedien-Stufen (Einfach · Erweitert · Profi):** Über den Umschalter **Einfach · Erweitert · Profi** oben wählst du, wie viel Detailtiefe die Erfassung zeigt — ohne Datenverlust: alle Stufen nutzen dieselben Felder und Endpunkte.
+- **Einfach:** geführter Assistent (Start-Reihenfolge: Typ → Ort & Stärke → typ-adaptive Zusatzangaben → Befinden → Notiz → Einflüsse) — ideal am Handy, wenig Platz auf dem Schirm.
+- **Erweitert:** kompakte Kernfelder in einer einzigen Ansicht.
+- **Profi:** volle Detailansicht inkl. Notizfeld, ICHD-3-Symptomkatalog und der Option, reine Begleitinfos ohne Kopfschmerz zu speichern.
+:::
+
 ---
 
 ## 1. Wetter-, Standort- & Luftdruckleiste (oben)
@@ -95,13 +102,13 @@ Der **Gesamt-Schmerzslider** unter dem Schädel wird beim Hochziehen eines Kopfb
 ```mermaid
 stateDiagram-v2
     [*] --> Bereit: Schmerzfrei
-    Bereit --> Aktiv: 1-Tipp Start (ab NRS 1/10)
+    Bereit --> Aktiv: Start – Einfach: geführter Assistent · Erweitert/Profi: 1-Tipp (ab NRS 1/10)
     state Aktiv {
         [*] --> Erfasst: Auto-GPS + Höhe + Wetter/MSLP
         Erfasst --> Verlaufspunkt: Neuen Messpunkt speichern (z. B. nach 2h)
         Verlaufspunkt --> Verlaufspunkt: Schmerz wandert oder klingt ab
     }
-    Aktiv --> Beendet: Kopfschmerz beendet (Stop)
+    Aktiv --> Beendet: Ende – „Einfach beenden“ oder „Beenden + Details“
     Beendet --> [*]: Messpunkt NRS 0 + End-Wetter gesichert
 ```
 
@@ -110,7 +117,7 @@ Sobald eine Episode aktiv ist, erscheint oben ein **oranges Live-Banner** mit de
 
 - **„Neuen Messpunkt speichern“:** Speichert einen zusätzlichen Zeitpunkt im Verlauf, ohne frühere Punkte zu überschreiben.
   - **Klinischer Goldstandard (IHS 2h-Endpunkt):** Speichere 1 bis 2 Stunden nach Einnahme eines Akutmedikaments oder von medizinischem Cannabis/CBD einen neuen Messpunkt! Nur so kann die Auswertung später exakt berechnen, wie stark jedes Mittel deinen Schmerz nach 2 Stunden senkt.
-- **„Kopfschmerz beendet (Stop)“:** Beendet die Episode sauber, setzt automatisch einen abschließenden Messpunkt auf **NRS 0 (schmerzfrei)** und speichert das aktuelle Wetter zum Endzeitpunkt.
+- **Beenden auf zwei Wegen:** Mit **„Einfach beenden“** gibst du nur die Endstärke an (NRS 0 = schmerzfrei) – erledigt in einem Schritt. **„Beenden + Details“** fragt zusätzlich, was geholfen hat oder die Attacke beendet hat (Medikament, Ablenkung, Ruhe, Schlaf, Kälte/Wärme …) und bestätigt danach. In beiden Fällen wird automatisch ein abschließender Messpunkt auf **NRS 0 (schmerzfrei)** gesetzt und das aktuelle Wetter zum Endzeitpunkt gesichert.
 
 ---
 
@@ -137,8 +144,11 @@ Optional kannst du per 1-Tipp klinische Begleitsymptome und die **Alltagsbeeintr
 
 - **Schmerzcharakter:** Pulsierend/pochend, drückend/dumpf, stechend/bohrend, elektrisierend.
 - **Migräne-Begleitsymptome:** Übelkeit, Erbrechen, Lichtempfindlichkeit, Lärmempfindlichkeit, Geruchsempfindlichkeit, stärker bei Bewegung, Nackenverspannung, Erschöpfung/Müdigkeit.
-- **Aura:** Seh-Aura (Flimmern/Gesichtsfeldausfall), sensible oder Sprach-Aura.
-- **Autonome / Cluster-Symptome:** Tränendes/rotes Auge, verstopfte/laufende Nase, Bewegungsunruhe.
+- **Aura:** Seh-Aura (Flimmern/Gesichtsfeldausfall), sensible, Sprach-, motorische, Hirnstamm- und retinale Aura.
+- **Autonome / Cluster-Symptome:** Tränendes/rotes Auge, verstopfte/laufende Nase, Bewegungsunruhe, Lidschwellung, Gesichtsschwitzen/-röte, Ohren-Völlegefühl, Miosis/Ptosis.
+- **Befinden (körperlich & emotional):** Stress, Erschöpfung, schlechter Schlaf, gut erholt, entspannt, Hunger, Flüssigkeitsmangel, gedrückte Stimmung, lange Bildschirmzeit, körperliche Anstrengung.
+
+Die für die gewählte **Kopfschmerzart typischen** Symptomgruppen werden oben angezeigt und hervorgehoben (ICHD-3) — alle Gruppen bleiben jedoch immer auswählbar.
 
 :::{tip}
 **Prodromalphase vs. Auslöser:**

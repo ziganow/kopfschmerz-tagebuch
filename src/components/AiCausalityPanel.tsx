@@ -25,7 +25,7 @@ import type {
   EvidenceLevel,
 } from "@/lib/ai-agent";
 import { AI_PROVIDER_PRESETS, type AiProviderId } from "@/lib/ai-providers";
-import { formatDateTimeDe, formatShortDateDe } from "@/lib/client-types";
+import { formatDateTimeLoc, formatShortDateLoc, useI18n, type Locale } from "@/lib/i18n";
 
 interface SavedAiReportItem {
   id: string;
@@ -58,59 +58,98 @@ interface AiCausalityPanelProps {
   onActiveReportChange?: (reportId: string | null) => void;
 }
 
-const CATEGORY_LABELS: Record<CausalityCategory, string> = {
-  weather: "Wetter & Luftdruck",
-  altitude: "Höhe ü. NN",
-  trigger: "Auslöser",
-  nutrition: "Ernährung",
-  sleep_stress: "Schlaf & Stress",
-  medication_moh: "Medikation / MOH",
-  circadian: "Tageszeit / Rhythmus",
-  other: "Sonstiges",
+type Translator = (de: string, en: string) => string;
+
+// Localised display label for a causality category (stable enum key from the AI report).
+function categoryLabel(cat: CausalityCategory, tr: Translator): string {
+  switch (cat) {
+    case "weather":
+      return tr("Wetter & Luftdruck", "Weather & air pressure");
+    case "altitude":
+      return tr("Höhe ü. NN", "Altitude above sea level");
+    case "trigger":
+      return tr("Auslöser", "Triggers");
+    case "nutrition":
+      return tr("Ernährung", "Nutrition");
+    case "sleep_stress":
+      return tr("Schlaf & Stress", "Sleep & stress");
+    case "medication_moh":
+      return tr("Medikation / MOH", "Medication / MOH");
+    case "circadian":
+      return tr("Tageszeit / Rhythmus", "Time of day / rhythm");
+    case "other":
+      return tr("Sonstiges", "Other");
+  }
+}
+
+const EVIDENCE_CLS: Record<EvidenceLevel, string> = {
+  stark: "bg-emerald-500/20 border-emerald-400/40 text-emerald-200",
+  mittel: "bg-amber-500/20 border-amber-400/40 text-amber-200",
+  schwach: "bg-slate-500/20 border-slate-400/35 text-slate-300",
+  unzureichend: "bg-slate-500/15 border-slate-500/30 text-[var(--text-muted)]",
 };
 
-const EVIDENCE_BADGES: Record<EvidenceLevel, { label: string; cls: string }> = {
-  stark: {
-    label: "Evidenz: Stark",
-    cls: "bg-emerald-500/20 border-emerald-400/40 text-emerald-200",
-  },
-  mittel: {
-    label: "Evidenz: Mittel",
-    cls: "bg-amber-500/20 border-amber-400/40 text-amber-200",
-  },
-  schwach: {
-    label: "Evidenz: Schwach",
-    cls: "bg-slate-500/20 border-slate-400/35 text-slate-300",
-  },
-  unzureichend: {
-    label: "Daten noch knapp",
-    cls: "bg-slate-500/15 border-slate-500/30 text-[var(--text-muted)]",
-  },
+function evidenceLabel(level: EvidenceLevel, tr: Translator): string {
+  switch (level) {
+    case "stark":
+      return tr("Evidenz: Stark", "Evidence: Strong");
+    case "mittel":
+      return tr("Evidenz: Mittel", "Evidence: Moderate");
+    case "schwach":
+      return tr("Evidenz: Schwach", "Evidence: Weak");
+    case "unzureichend":
+      return tr("Daten noch knapp", "Insufficient data");
+  }
+}
+
+const DIRECTION_CLS: Record<CausalityDirection, string> = {
+  ausloeser: "bg-red-500/15 border-red-400/35 text-red-200",
+  verstaerker: "bg-orange-500/15 border-orange-400/35 text-orange-200",
+  schutz_oder_hilfe: "bg-emerald-500/15 border-emerald-400/35 text-emerald-200",
+  unklar: "bg-slate-500/15 border-slate-400/30 text-[var(--text-muted)]",
 };
 
-const DIRECTION_BADGES: Record<CausalityDirection, { label: string; cls: string }> = {
-  ausloeser: {
-    label: "Mögl. Auslöser",
-    cls: "bg-red-500/15 border-red-400/35 text-red-200",
-  },
-  verstaerker: {
-    label: "Verstärker",
-    cls: "bg-orange-500/15 border-orange-400/35 text-orange-200",
-  },
-  schutz_oder_hilfe: {
-    label: "Hilfe / Schutzfaktor",
-    cls: "bg-emerald-500/15 border-emerald-400/35 text-emerald-200",
-  },
-  unklar: {
-    label: "Zusammenhang unklar",
-    cls: "bg-slate-500/15 border-slate-400/30 text-[var(--text-muted)]",
-  },
-};
+function directionLabel(direction: CausalityDirection, tr: Translator): string {
+  switch (direction) {
+    case "ausloeser":
+      return tr("Mögl. Auslöser", "Possible trigger");
+    case "verstaerker":
+      return tr("Verstärker", "Aggravating factor");
+    case "schutz_oder_hilfe":
+      return tr("Hilfe / Schutzfaktor", "Relief / protective factor");
+    case "unklar":
+      return tr("Zusammenhang unklar", "Association unclear");
+  }
+}
 
-const QUICK_QUESTIONS = [
-  "Welche Ursachen sind am wahrscheinlichsten – und wo liegt nur Zufall vor?",
-  "Spielen Luftdruckabfall, Wetterumschwung oder Höhe eine kausale Rolle?",
-  "Wie gut wirken meine Medikamente und besteht ein MOH-Risiko?",
+// Localised display label for the data-quality rating (stable enum key from the AI report).
+function dataQualityLabel(
+  rating: "hoch" | "mittel" | "gering",
+  tr: Translator
+): string {
+  switch (rating) {
+    case "hoch":
+      return tr("hoch", "high");
+    case "mittel":
+      return tr("mittel", "moderate");
+    case "gering":
+      return tr("gering", "low");
+  }
+}
+
+const QUICK_QUESTIONS: Array<[string, string]> = [
+  [
+    "Welche Ursachen sind am wahrscheinlichsten – und wo liegt nur Zufall vor?",
+    "Which causes are most likely – and where is it just chance?",
+  ],
+  [
+    "Spielen Luftdruckabfall, Wetterumschwung oder Höhe eine kausale Rolle?",
+    "Do pressure drops, weather changes or altitude play a causal role?",
+  ],
+  [
+    "Wie gut wirken meine Medikamente und besteht ein MOH-Risiko?",
+    "How well does my medication work and is there any MOH risk?",
+  ],
 ];
 
 function probabilityBarColor(pct: number, direction: CausalityDirection): string {
@@ -121,51 +160,58 @@ function probabilityBarColor(pct: number, direction: CausalityDirection): string
   return "#64748b";
 }
 
-function reportToMarkdown(item: SavedAiReportItem): string {
+function reportToMarkdown(
+  item: SavedAiReportItem,
+  tr: Translator,
+  locale: Locale
+): string {
   const r = item.report;
   const lines: string[] = [
-    `# KI-Kausalitätsanalyse (Kopfschmerztagebuch)`,
-    `- **Erstellt:** ${formatDateTimeDe(item.createdAt)}`,
-    `- **Zeitraum:** ${formatShortDateDe(item.fromIso)} – ${formatShortDateDe(item.toIso)} (${item.episodeCount} Episoden)`,
-    `- **Agent / Modell:** ${item.providerLabel} · ${item.model}`,
+    tr(
+      "# KI-Kausalitätsanalyse (Kopfschmerztagebuch)",
+      "# AI causality analysis (headache diary)"
+    ),
+    `- **${tr("Erstellt:", "Created:")}** ${formatDateTimeLoc(item.createdAt, locale)}`,
+    `- **${tr("Zeitraum:", "Period:")}** ${formatShortDateLoc(item.fromIso, locale)} – ${formatShortDateLoc(item.toIso, locale)} (${item.episodeCount} ${tr("Episoden", "episodes")})`,
+    `- **${tr("Agent / Modell:", "Agent / model:")}** ${item.providerLabel} · ${item.model}`,
   ];
   if (item.customQuestion) {
-    lines.push(`- **Fragestellung:** ${item.customQuestion}`);
+    lines.push(`- **${tr("Fragestellung:", "Question:")}** ${item.customQuestion}`);
   }
-  lines.push("", "## Zusammenfassung", r.summary);
+  lines.push("", `## ${tr("Zusammenfassung", "Summary")}`, r.summary);
   lines.push(
     "",
-    `**Datenqualität (${r.dataQuality.rating}):** ${r.dataQuality.note}`
+    `**${tr("Datenqualität", "Data quality")} (${dataQualityLabel(r.dataQuality.rating, tr)}):** ${r.dataQuality.note}`
   );
   if (r.redFlags.length > 0) {
-    lines.push("", "## Warnhinweise (Red Flags / MOH)");
+    lines.push("", `## ${tr("Warnhinweise (Red Flags / MOH)", "Warnings (red flags / MOH)")}`);
     r.redFlags.forEach((f) => lines.push(`- ${f}`));
   }
   if (r.hypotheses.length > 0) {
-    lines.push("", "## Kausalitäten sortiert nach Wahrscheinlichkeit");
+    lines.push("", `## ${tr("Kausalitäten sortiert nach Wahrscheinlichkeit", "Causalities ranked by probability")}`);
     r.hypotheses.forEach((h) => {
       lines.push(
-        `### #${h.rank} ${h.factor} — ${h.probabilityPct} % (${EVIDENCE_BADGES[h.evidenceLevel].label}, ${DIRECTION_BADGES[h.direction].label})`,
-        `- **Datenbeleg:** ${h.dataEvidence}`,
-        `- **Einordnung:** ${h.reasoning}`,
-        `- **Empfehlung:** ${h.recommendation}`,
+        `### #${h.rank} ${h.factor} — ${h.probabilityPct} % (${evidenceLabel(h.evidenceLevel, tr)}, ${directionLabel(h.direction, tr)})`,
+        `- **${tr("Datenbeleg:", "Data evidence:")}** ${h.dataEvidence}`,
+        `- **${tr("Einordnung:", "Assessment:")}** ${h.reasoning}`,
+        `- **${tr("Empfehlung:", "Recommendation:")}** ${h.recommendation}`,
         ""
       );
     });
   }
   if (r.medicationReview) {
-    lines.push("## Medikation & Wirksamkeit", r.medicationReview, "");
+    lines.push(`## ${tr("Medikation & Wirksamkeit", "Medication & effectiveness")}`, r.medicationReview, "");
   }
   if (r.clinicalPatternHint) {
-    lines.push("## Klinisches Muster (für Arztgespräch)", r.clinicalPatternHint, "");
+    lines.push(`## ${tr("Klinisches Muster (für Arztgespräch)", "Clinical pattern (for doctor discussion)")}`, r.clinicalPatternHint, "");
   }
   if (r.doctorQuestions.length > 0) {
-    lines.push("## Fragen für den Neurologen");
+    lines.push(`## ${tr("Fragen für den Neurologen", "Questions for the neurologist")}`);
     r.doctorQuestions.forEach((q) => lines.push(`- ${q}`));
     lines.push("");
   }
   if (r.nextTrackingSteps.length > 0) {
-    lines.push("## Nächste Schritte für noch genauere Daten");
+    lines.push(`## ${tr("Nächste Schritte für noch genauere Daten", "Next steps for even more precise data")}`);
     r.nextTrackingSteps.forEach((s) => lines.push(`- ${s}`));
     lines.push("");
   }
@@ -183,6 +229,7 @@ export function AiCausalityPanel({
   readOnly = false,
   onActiveReportChange,
 }: AiCausalityPanelProps) {
+  const { tr, locale } = useI18n();
   const [config, setConfig] = useState<AiConfigSummary | null>(null);
   const [reports, setReports] = useState<SavedAiReportItem[]>([]);
   const [dbStats, setDbStats] = useState<{
@@ -251,7 +298,7 @@ export function AiCausalityPanel({
     try {
       localStorage.setItem("kopf_ai_scope", next);
     } catch {
-      // ignorieren
+      // ignore
     }
   }
 
@@ -286,14 +333,22 @@ export function AiCausalityPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "KI-Kausalitätsanalyse fehlgeschlagen.");
+        setError(
+          data.error ||
+            tr(
+              "KI-Kausalitätsanalyse fehlgeschlagen.",
+              "AI causality analysis failed."
+            )
+        );
         return;
       }
       const created = data as SavedAiReportItem;
       setActiveReport(created);
       setReports((prev) => [created, ...prev.filter((r) => r.id !== created.id)].slice(0, 12));
     } catch {
-      setError("Netzwerkfehler bei der KI-Analyse.");
+      setError(
+        tr("Netzwerkfehler bei der KI-Analyse.", "Network error during AI analysis.")
+      );
     } finally {
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -321,11 +376,11 @@ export function AiCausalityPanel({
   async function handleCopyMarkdown() {
     if (!activeReport) return;
     try {
-      await navigator.clipboard.writeText(reportToMarkdown(activeReport));
+      await navigator.clipboard.writeText(reportToMarkdown(activeReport, tr, locale));
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Ignorieren
+      // Ignore
     }
   }
 
@@ -333,7 +388,7 @@ export function AiCausalityPanel({
 
   return (
     <section className="card p-4 sm:p-5 flex flex-col gap-4 border-[var(--brand)]/35">
-      {/* Kopfzeile */}
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-[var(--brand)]/15 border border-[var(--brand)]/35 flex items-center justify-center shrink-0">
@@ -341,10 +396,16 @@ export function AiCausalityPanel({
           </div>
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-bold">
-              KI-Neurologie-Agent: Kausalitäten nach Wahrscheinlichkeit
+              {tr(
+                "KI-Neurologie-Agent: Kausalitäten nach Wahrscheinlichkeit",
+                "AI neurology agent: causalities ranked by probability"
+              )}
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Wertet auf Anfrage alle Daten des aktiven Zeitraums aus (7 Wetter-Basisraten, Höhe ü. NN, Auslöser, Schlaf/Stress, Tageszeit, Kopfbereiche & Medikation) und ordnet wahrscheinliche Ursachen absteigend nach Evidenz.
+              {tr(
+                "Wertet auf Anfrage alle Daten des aktiven Zeitraums aus (7 Wetter-Basisraten, Höhe ü. NN, Auslöser, Schlaf/Stress, Tageszeit, Kopfbereiche & Medikation) und ordnet wahrscheinliche Ursachen absteigend nach Evidenz.",
+                "On request, evaluates all data of the active period (7 weather baseline rates, altitude above sea level, triggers, sleep/stress, time of day, head regions & medication) and ranks likely causes by descending evidence."
+              )}
             </p>
           </div>
         </div>
@@ -363,14 +424,14 @@ export function AiCausalityPanel({
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {config.configured
-                  ? `${preset.shortLabel} · ${config.model}${
+                  ? `${tr(preset.shortLabel, preset.shortLabelEn)} · ${config.model}${
                       preset.isLocal
-                        ? " (Lokal)"
+                        ? tr(" (Lokal)", " (Local)")
                         : config.anonymizeCloudData
-                        ? " (Anonymisiert)"
+                        ? tr(" (Anonymisiert)", " (Anonymised)")
                         : ""
                     }`
-                  : "Agent noch nicht konfiguriert"}
+                  : tr("Agent noch nicht konfiguriert", "Agent not configured yet")}
               </span>
             </span>
           )}
@@ -381,44 +442,63 @@ export function AiCausalityPanel({
               className="rounded-xl px-2.5 py-1 text-[11px] font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60 inline-flex items-center gap-1"
             >
               <History className="w-3.5 h-3.5" />
-              <span>Verlauf ({reports.length})</span>
+              <span>{tr("Verlauf", "History")} ({reports.length})</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Hinweis, wenn noch kein Provider eingerichtet ist */}
+      {/* Notice when no provider is configured yet */}
       {config && !config.configured && (
         <div className="rounded-xl p-3.5 bg-amber-500/10 border border-amber-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
           <div className="text-amber-100">
             {readOnly ? (
               <>
-                <strong>KI-Anbieter beim Patienten nicht verbunden:</strong> Für neue
-                KI-Abfragen muss der Patient in seinen Einstellungen lokales Ollama oder
-                einen API-Key hinterlegen.
+                <strong>
+                  {tr(
+                    "KI-Anbieter beim Patienten nicht verbunden:",
+                    "AI provider not connected for the patient:"
+                  )}
+                </strong>{" "}
+                {tr(
+                  "Für neue KI-Abfragen muss der Patient in seinen Einstellungen lokales Ollama oder einen API-Key hinterlegen.",
+                  "For new AI requests the patient must set up local Ollama or an API key in their settings."
+                )}
               </>
             ) : (
               <>
-                <strong>KI-Anbieter noch nicht verbunden:</strong> Bitte öffne den Tab{" "}
-                <strong>Mehr → KI-Kausalitäts-Agent</strong> und verbinde entweder dein
-                lokales <strong>Ollama</strong> oder einen API-Key (
-                <strong>Gemini</strong>, <strong>Anthropic</strong> oder{" "}
-                <strong>OpenAI / ChatGPT</strong>).
+                <strong>
+                  {tr(
+                    "KI-Anbieter noch nicht verbunden:",
+                    "AI provider not connected yet:"
+                  )}
+                </strong>{" "}
+                {tr("Bitte öffne den Tab", "Please open the")}{" "}
+                <strong>
+                  {tr("Mehr → KI-Kausalitäts-Agent", "More → AI causality agent")}
+                </strong>{" "}
+                {tr(
+                  "und verbinde entweder dein lokales",
+                  "and connect either your local"
+                )}{" "}
+                <strong>Ollama</strong> {tr("oder einen API-Key (", "or an API key (")}
+                <strong>Gemini</strong>, <strong>Anthropic</strong>{" "}
+                {tr("oder", "or")} <strong>OpenAI / ChatGPT</strong>).
               </>
             )}
           </div>
           {!readOnly && (
             <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 font-semibold">
               <Settings className="w-3.5 h-3.5" />
-              Einstellungen → KI-Agent
+              {tr("Einstellungen → KI-Agent", "Settings → AI agent")}
             </span>
           )}
         </div>
       )}
 
-      {/* Anfrage-Steuerung */}
+      {/* Request controls */}
       <div className="flex flex-col gap-2.5">
-        {/* Datenbasis-Umschalter: Aktiver Zeitraum vs. Alle Daten (gesamte DB) */}
+        {/* Data-base toggle: active period vs. all data (entire DB) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"
@@ -432,13 +512,13 @@ export function AiCausalityPanel({
             <CalendarRange className="w-4 h-4 shrink-0 text-[var(--brand)]" />
             <div className="min-w-0">
               <div className="text-xs font-bold leading-tight">
-                Aktiver Zeitraum
+                {tr("Aktiver Zeitraum", "Active period")}
               </div>
               <div className="text-[11px] text-[var(--text-muted)] truncate">
                 {rangeMode === "custom"
                   ? `${customFrom} – ${customTo}`
-                  : `Letzte ${days} Tage`}{" "}
-                · {episodeCount} Episoden
+                  : tr(`Letzte ${days} Tage`, `Last ${days} days`)}{" "}
+                · {episodeCount} {tr("Episoden", "episodes")}
               </div>
             </div>
           </button>
@@ -455,30 +535,30 @@ export function AiCausalityPanel({
             <Database className="w-4 h-4 shrink-0 text-emerald-400" />
             <div className="min-w-0">
               <div className="text-xs font-bold leading-tight">
-                Alle Daten (gesamte DB)
+                {tr("Alle Daten (gesamte DB)", "All data (entire DB)")}
               </div>
               <div className="text-[11px] text-[var(--text-muted)] truncate">
                 {dbStats
-                  ? `${dbStats.totalEpisodes} Episoden gesamt${
+                  ? `${dbStats.totalEpisodes} ${tr("Episoden gesamt", "episodes in total")}${
                       dbStats.earliestEpisodeAt
-                        ? ` ab ${formatShortDateDe(dbStats.earliestEpisodeAt)}`
+                        ? `${tr(" ab ", " from ")}${formatShortDateLoc(dbStats.earliestEpisodeAt, locale)}`
                         : ""
                     }`
-                  : "Gesamter Verlauf seit erstem Eintrag"}
+                  : tr("Gesamter Verlauf seit erstem Eintrag", "Entire history since the first entry")}
               </div>
             </div>
           </button>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {QUICK_QUESTIONS.map((q) => (
+          {QUICK_QUESTIONS.map(([de, en]) => (
             <button
-              key={q}
+              key={de}
               type="button"
-              onClick={() => setCustomQuestion(q)}
+              onClick={() => setCustomQuestion(tr(de, en))}
               className="rounded-full px-2.5 py-1 text-[11px] bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60 text-[var(--text-muted)] hover:text-[var(--text)] transition text-left"
             >
-              {q}
+              {tr(de, en)}
             </button>
           ))}
         </div>
@@ -488,7 +568,10 @@ export function AiCausalityPanel({
             type="text"
             value={customQuestion}
             onChange={(e) => setCustomQuestion(e.target.value)}
-            placeholder="Optionale Zusatzfrage an den Neurologie-Agenten (leer = vollständige Kausalitätsanalyse)…"
+            placeholder={tr(
+              "Optionale Zusatzfrage an den Neurologie-Agenten (leer = vollständige Kausalitätsanalyse)…",
+              "Optional additional question for the neurology agent (empty = full causality analysis)…"
+            )}
             className="flex-1 min-w-0 rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
           />
           <button
@@ -506,26 +589,29 @@ export function AiCausalityPanel({
             {running ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Analysiert… ({elapsedSec}s)</span>
+                <span>{tr("Analysiert…", "Analysing…")} ({elapsedSec}s)</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                <span>Kausalitätsanalyse anfordern</span>
+                <span>{tr("Kausalitätsanalyse anfordern", "Request causality analysis")}</span>
               </>
             )}
           </button>
         </div>
         <div className="text-[11px] text-[var(--text-muted)]">
-          Datenbasis:{" "}
+          {tr("Datenbasis:", "Data basis:")}{" "}
           <strong>
             {scope === "all"
-              ? `Alle deine Daten in der DB (${dbStats?.totalEpisodes ?? episodeCount} Episoden)`
+              ? `${tr("Alle deine Daten in der DB", "All your data in the DB")} (${dbStats?.totalEpisodes ?? episodeCount} ${tr("Episoden", "episodes")})`
               : rangeMode === "custom"
-              ? `${customFrom} bis ${customTo} (${episodeCount} Episoden)`
-              : `letzte ${days} Tage (${episodeCount} Episoden)`}
-          </strong>
-          . Nur auf ausdrücklichen Klick – es laufen keine automatischen KI-Abfragen im Hintergrund.
+              ? `${customFrom} ${tr("bis", "to")} ${customTo} (${episodeCount} ${tr("Episoden", "episodes")})`
+              : `${tr("letzte", "last")} ${days} ${tr("Tage", "days")} (${episodeCount} ${tr("Episoden", "episodes")})`}
+          </strong>{". "}
+          {tr(
+            "Nur auf ausdrücklichen Klick – es laufen keine automatischen KI-Abfragen im Hintergrund.",
+            "Only on explicit click – no automatic AI requests run in the background."
+          )}
         </div>
       </div>
 
@@ -536,7 +622,7 @@ export function AiCausalityPanel({
         </div>
       )}
 
-      {/* Gespeicherter Berichts-Verlauf */}
+      {/* Saved report history */}
       {showHistory && reports.length > 0 && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] divide-y divide-[var(--border)]">
           {reports.map((item) => {
@@ -557,11 +643,11 @@ export function AiCausalityPanel({
                   className="text-left flex-1 min-w-0"
                 >
                   <div className="font-semibold truncate">
-                    {formatDateTimeDe(item.createdAt)} · {item.providerLabel} ({item.model})
+                    {formatDateTimeLoc(item.createdAt, locale)} · {item.providerLabel} ({item.model})
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] truncate">
-                    Zeitraum {formatShortDateDe(item.fromIso)} – {formatShortDateDe(item.toIso)} ·{" "}
-                    {item.episodeCount} Episoden · {item.report.hypotheses.length} Faktoren
+                    {tr("Zeitraum", "Period")} {formatShortDateLoc(item.fromIso, locale)} – {formatShortDateLoc(item.toIso, locale)} ·{" "}
+                    {item.episodeCount} {tr("Episoden", "episodes")} · {item.report.hypotheses.length} {tr("Faktoren", "factors")}
                     {item.customQuestion ? ` · „${item.customQuestion}“` : ""}
                   </div>
                 </button>
@@ -569,7 +655,7 @@ export function AiCausalityPanel({
                   <button
                     type="button"
                     onClick={() => handleDeleteReport(item.id)}
-                    aria-label="Bericht löschen"
+                    aria-label={tr("Bericht löschen", "Delete report")}
                     className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -581,19 +667,20 @@ export function AiCausalityPanel({
         </div>
       )}
 
-      {/* Aktiver Bericht */}
+      {/* Active report */}
       {activeReport && (
         <div className="flex flex-col gap-4 pt-2 border-t border-[var(--border)]">
-          {/* Meta-Zeile + Kopieren */}
+          {/* Meta line + copy */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
             <div className="flex flex-wrap items-center gap-2">
               <span>
-                Bericht vom <strong>{formatDateTimeDe(activeReport.createdAt)}</strong>
+                {tr("Bericht vom", "Report from")}{" "}
+                <strong>{formatDateTimeLoc(activeReport.createdAt, locale)}</strong>
               </span>
               <span>·</span>
               <span>
-                {formatShortDateDe(activeReport.fromIso)} –{" "}
-                {formatShortDateDe(activeReport.toIso)} ({activeReport.episodeCount} Episoden)
+                {formatShortDateLoc(activeReport.fromIso, locale)} –{" "}
+                {formatShortDateLoc(activeReport.toIso, locale)} ({activeReport.episodeCount} {tr("Episoden", "episodes")})
               </span>
               <span>·</span>
               <span>
@@ -602,7 +689,7 @@ export function AiCausalityPanel({
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
-                ✓ Im PDF-Export enthalten
+                {tr("✓ Im PDF-Export enthalten", "✓ Included in PDF export")}
               </span>
               <button
                 type="button"
@@ -612,12 +699,12 @@ export function AiCausalityPanel({
                 {copied ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Kopiert</span>
+                    <span>{tr("Kopiert", "Copied")}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Als Markdown kopieren</span>
+                    <span>{tr("Als Markdown kopieren", "Copy as Markdown")}</span>
                   </>
                 )}
               </button>
@@ -626,17 +713,17 @@ export function AiCausalityPanel({
 
           {activeReport.customQuestion && (
             <div className="rounded-xl px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border)] text-xs">
-              <span className="text-[var(--text-muted)]">Fragestellung: </span>
+              <span className="text-[var(--text-muted)]">{tr("Fragestellung:", "Question:")} </span>
               <strong>„{activeReport.customQuestion}“</strong>
             </div>
           )}
 
-          {/* Red Flags */}
+          {/* Red flags */}
           {activeReport.report.redFlags.length > 0 && (
             <div className="rounded-xl p-3.5 bg-red-500/15 border border-red-500/45 flex flex-col gap-1.5 text-xs">
               <div className="font-bold text-red-300 inline-flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Wichtige Warnhinweise (SNOOP10 / MOH)</span>
+                <span>{tr("Wichtige Warnhinweise (SNOOP10 / MOH)", "Important warnings (SNOOP10 / MOH)")}</span>
               </div>
               <ul className="list-disc pl-5 space-y-1 text-red-100">
                 {activeReport.report.redFlags.map((flag, i) => (
@@ -646,11 +733,11 @@ export function AiCausalityPanel({
             </div>
           )}
 
-          {/* Zusammenfassung + Datenqualität */}
+          {/* Summary + data quality */}
           <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wide text-[var(--brand)]">
-                Neurologische Gesamteinschätzung
+                {tr("Neurologische Gesamteinschätzung", "Neurological overall assessment")}
               </span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
@@ -661,7 +748,7 @@ export function AiCausalityPanel({
                     : "bg-slate-500/15 border-slate-400/35 text-[var(--text-muted)]"
                 }`}
               >
-                Datenqualität: {activeReport.report.dataQuality.rating}
+                {tr("Datenqualität:", "Data quality:")} {dataQualityLabel(activeReport.report.dataQuality.rating, tr)}
               </span>
             </div>
             <p className="text-xs sm:text-sm leading-relaxed">
@@ -674,23 +761,26 @@ export function AiCausalityPanel({
             )}
           </div>
 
-          {/* Kausalitäten sortiert nach Wahrscheinlichkeit */}
+          {/* Causalities ranked by probability */}
           {activeReport.report.hypotheses.length > 0 && (
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-xs sm:text-sm font-bold">
-                  Mögliche Kausalitäten — sortiert nach Wahrscheinlichkeit
+                  {tr(
+                    "Mögliche Kausalitäten — sortiert nach Wahrscheinlichkeit",
+                    "Possible causalities — ranked by probability"
+                  )}
                 </h4>
                 <span className="text-[11px] text-[var(--text-muted)]">
-                  Kalibrierte Schätzung (0–100 %)
+                  {tr("Kalibrierte Schätzung (0–100 %)", "Calibrated estimate (0–100%)")}
                 </span>
               </div>
 
               <div className="flex flex-col gap-2.5">
                 {activeReport.report.hypotheses.map((h) => {
                   const barColor = probabilityBarColor(h.probabilityPct, h.direction);
-                  const ev = EVIDENCE_BADGES[h.evidenceLevel];
-                  const dir = DIRECTION_BADGES[h.direction];
+                  const evCls = EVIDENCE_CLS[h.evidenceLevel];
+                  const dirCls = DIRECTION_CLS[h.direction];
                   return (
                     <article
                       key={`${h.rank}-${h.factor}`}
@@ -715,7 +805,7 @@ export function AiCausalityPanel({
                         </div>
                       </div>
 
-                      {/* Wahrscheinlichkeitsbalken */}
+                      {/* Probability bar */}
                       <div className="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all"
@@ -729,20 +819,20 @@ export function AiCausalityPanel({
                       {/* Badges */}
                       <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
                         <span className="rounded-full px-2 py-0.5 bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]">
-                          {CATEGORY_LABELS[h.category]}
+                          {categoryLabel(h.category, tr)}
                         </span>
-                        <span className={`rounded-full px-2 py-0.5 border ${dir.cls}`}>
-                          {dir.label}
+                        <span className={`rounded-full px-2 py-0.5 border ${dirCls}`}>
+                          {directionLabel(h.direction, tr)}
                         </span>
-                        <span className={`rounded-full px-2 py-0.5 border ${ev.cls}`}>
-                          {ev.label}
+                        <span className={`rounded-full px-2 py-0.5 border ${evCls}`}>
+                          {evidenceLabel(h.evidenceLevel, tr)}
                         </span>
                       </div>
 
-                      {/* Datenbeleg, Einordnung, Empfehlung */}
+                      {/* Data evidence, assessment, recommendation */}
                       <div className="grid grid-cols-1 gap-1.5 text-xs pt-0.5">
                         <div className="rounded-lg px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)]">
-                          <strong className="text-[var(--text)]">Datenbeleg:</strong>{" "}
+                          <strong className="text-[var(--text)]">{tr("Datenbeleg:", "Data evidence:")}</strong>{" "}
                           <span className="text-[var(--text-muted)]">{h.dataEvidence}</span>
                         </div>
                         {h.reasoning && (
@@ -754,7 +844,7 @@ export function AiCausalityPanel({
                           <div className="text-[11px] text-emerald-300 inline-flex items-start gap-1.5">
                             <ArrowUpRight className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>
-                              <strong>Nächster Prüfschritt:</strong> {h.recommendation}
+                              <strong>{tr("Nächster Prüfschritt:", "Next check:")}</strong> {h.recommendation}
                             </span>
                           </div>
                         )}
@@ -766,14 +856,14 @@ export function AiCausalityPanel({
             </div>
           )}
 
-          {/* Medikation & Klinisches Muster */}
+          {/* Medication & clinical pattern */}
           {(activeReport.report.medicationReview ||
             activeReport.report.clinicalPatternHint) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {activeReport.report.medicationReview && (
                 <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
                   <div className="text-xs font-bold text-sky-300">
-                    Medikation, Wirksamkeit & MOH-Check
+                    {tr("Medikation, Wirksamkeit & MOH-Check", "Medication, effectiveness & MOH check")}
                   </div>
                   <p className="text-xs leading-relaxed text-[var(--text-muted)]">
                     {activeReport.report.medicationReview}
@@ -783,7 +873,7 @@ export function AiCausalityPanel({
               {activeReport.report.clinicalPatternHint && (
                 <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
                   <div className="text-xs font-bold text-violet-300">
-                    Klinisches Muster (Gesprächsgrundlage)
+                    {tr("Klinisches Muster (Gesprächsgrundlage)", "Clinical pattern (basis for discussion)")}
                   </div>
                   <p className="text-xs leading-relaxed text-[var(--text-muted)]">
                     {activeReport.report.clinicalPatternHint}
@@ -793,7 +883,7 @@ export function AiCausalityPanel({
             </div>
           )}
 
-          {/* Fragen für den Arzt & Tracking-Tipps */}
+          {/* Doctor questions & tracking tips */}
           {(activeReport.report.doctorQuestions.length > 0 ||
             activeReport.report.nextTrackingSteps.length > 0) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -801,7 +891,7 @@ export function AiCausalityPanel({
                 <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
                   <div className="text-xs font-bold inline-flex items-center gap-1.5 text-[var(--brand)]">
                     <Stethoscope className="w-3.5 h-3.5" />
-                    <span>Fragen für den Neurologen</span>
+                    <span>{tr("Fragen für den Neurologen", "Questions for the neurologist")}</span>
                   </div>
                   <ul className="list-disc pl-4 space-y-1 text-xs text-[var(--text-muted)]">
                     {activeReport.report.doctorQuestions.map((q, i) => (
@@ -814,7 +904,7 @@ export function AiCausalityPanel({
                 <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
                   <div className="text-xs font-bold inline-flex items-center gap-1.5 text-emerald-300">
                     <ClipboardList className="w-3.5 h-3.5" />
-                    <span>So wird die Kausalität noch genauer</span>
+                    <span>{tr("So wird die Kausalität noch genauer", "How to make causality even more precise")}</span>
                   </div>
                   <ul className="list-disc pl-4 space-y-1 text-xs text-[var(--text-muted)]">
                     {activeReport.report.nextTrackingSteps.map((s, i) => (
@@ -826,7 +916,7 @@ export function AiCausalityPanel({
             </div>
           )}
 
-          {/* Medizinischer Haftungsausschluss */}
+          {/* Medical disclaimer */}
           <div className="text-[11px] text-[var(--text-muted)] italic border-t border-[var(--border)] pt-2">
             {activeReport.report.disclaimer}
           </div>

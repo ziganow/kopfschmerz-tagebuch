@@ -6,6 +6,8 @@ import { contextEvents, episodes } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { insertContextEvents } from "@/lib/episodes-service";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const createEventsSchema = z.object({
   episodeId: z.string().nullable().optional(),
@@ -24,9 +26,13 @@ const createEventsSchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
@@ -49,16 +55,24 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = createEventsSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -72,7 +86,10 @@ export async function POST(req: Request) {
       .where(and(eq(episodes.id, episodeId), eq(episodes.userId, user.id)))
       .limit(1);
     if (!ep) {
-      return NextResponse.json({ error: "Episode nicht gefunden." }, { status: 404 });
+      return NextResponse.json(
+        { error: translate(locale, "Episode nicht gefunden.", "Episode not found.") },
+        { status: 404 }
+      );
     }
   }
 

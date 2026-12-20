@@ -22,11 +22,14 @@ import {
 } from "lucide-react";
 import type { TimelineAnalyticsDto } from "@/lib/client-types";
 import {
-  formatDateTimeDe,
-  formatShortDateDe,
-  formatTimeDe,
-} from "@/lib/client-types";
-import { getPainLevelInfo } from "@/lib/constants";
+  useI18n,
+  getPainLevelInfoLoc,
+  getPressureSystemLabelLoc,
+  formatDateTimeLoc,
+  formatShortDateLoc,
+  formatTimeLoc,
+  type Locale,
+} from "@/lib/i18n";
 import {
   CircadianClockVisual,
   EfficacyLabList,
@@ -61,34 +64,36 @@ interface TrackSlot {
 }
 
 const ELEV_ROWS = [
-  { id: "high", label: "> 1000 m (Gebirge)" },
-  { id: "mid", label: "500–1000 m (Mittelgeb.)" },
-  { id: "hills", label: "200–500 m (Hügelland)" },
-  { id: "low", label: "< 200 m (Tiefland)" },
+  { id: "high", labelDe: "> 1000 m (Gebirge)", labelEn: "> 1000 m (mountains)" },
+  { id: "mid", labelDe: "500–1000 m (Mittelgeb.)", labelEn: "500–1000 m (low mountains)" },
+  { id: "hills", labelDe: "200–500 m (Hügelland)", labelEn: "200–500 m (hill country)" },
+  { id: "low", labelDe: "< 200 m (Tiefland)", labelEn: "< 200 m (lowland)" },
 ];
 
 const TREND_COLS = [
-  { id: "strong_drop", label: "Stark fallend", sub: "≤ −3 hPa / 3h" },
-  { id: "drop", label: "Fallend", sub: "−3 bis −1 hPa" },
-  { id: "stable", label: "Stabil", sub: "−1 bis +1 hPa" },
-  { id: "rising", label: "Steigend", sub: "> +1 hPa / 3h" },
+  { id: "strong_drop", labelDe: "Stark fallend", labelEn: "Falling rapidly", subDe: "≤ −3 hPa / 3h", subEn: "≤ −3 hPa / 3h" },
+  { id: "drop", labelDe: "Fallend", labelEn: "Falling", subDe: "−3 bis −1 hPa", subEn: "−3 to −1 hPa" },
+  { id: "stable", labelDe: "Stabil", labelEn: "Stable", subDe: "−1 bis +1 hPa", subEn: "−1 to +1 hPa" },
+  { id: "rising", labelDe: "Steigend", labelEn: "Rising", subDe: "> +1 hPa / 3h", subEn: "> +1 hPa / 3h" },
 ];
 
 const SYSTEM_COLS = [
-  { id: "low", label: "Tiefdruck", sub: "≤ 1005 hPa" },
-  { id: "normal", label: "Normaldruck", sub: "1006–1019 hPa" },
-  { id: "high", label: "Hochdruck", sub: "≥ 1020 hPa" },
+  { id: "low", labelDe: "Tiefdruck", labelEn: "Low pressure", subDe: "≤ 1005 hPa", subEn: "≤ 1005 hPa" },
+  { id: "normal", labelDe: "Normaldruck", labelEn: "Normal pressure", subDe: "1006–1019 hPa", subEn: "1006–1019 hPa" },
+  { id: "high", labelDe: "Hochdruck", labelEn: "High pressure", subDe: "≥ 1020 hPa", subEn: "≥ 1020 hPa" },
 ];
 
 function getPressureCellStyle(
   avgPressure: number | null,
-  minDelta3h: number | null
+  minDelta3h: number | null,
+  tr: (de: string, en: string) => string,
+  locale: Locale
 ): { bg: string; border: string; label: string; hasStrongDrop: boolean } {
   if (minDelta3h != null && minDelta3h <= -3) {
     return {
       bg: "rgba(217, 70, 239, 0.78)",
       border: "rgba(232, 121, 249, 0.9)",
-      label: `Starker Abfall (${minDelta3h} hPa)`,
+      label: tr(`Starker Abfall (${minDelta3h} hPa)`, `Sharp drop (${minDelta3h} hPa)`),
       hasStrongDrop: true,
     };
   }
@@ -96,7 +101,7 @@ function getPressureCellStyle(
     return {
       bg: "rgba(245, 158, 11, 0.72)",
       border: "rgba(251, 191, 36, 0.9)",
-      label: `Fallend (${minDelta3h} hPa)`,
+      label: tr(`Fallend (${minDelta3h} hPa)`, `Falling (${minDelta3h} hPa)`),
       hasStrongDrop: false,
     };
   }
@@ -104,7 +109,7 @@ function getPressureCellStyle(
     return {
       bg: "rgba(148, 163, 184, 0.12)",
       border: "rgba(148, 163, 184, 0.2)",
-      label: "Keine Wetterdaten",
+      label: tr("Keine Wetterdaten", "No weather data"),
       hasStrongDrop: false,
     };
   }
@@ -112,7 +117,7 @@ function getPressureCellStyle(
     return {
       bg: "rgba(234, 179, 8, 0.55)",
       border: "rgba(250, 204, 21, 0.8)",
-      label: `Tiefdruck (${Math.round(avgPressure)} hPa)`,
+      label: `${getPressureSystemLabelLoc("low", locale)} (${Math.round(avgPressure)} hPa)`,
       hasStrongDrop: false,
     };
   }
@@ -120,19 +125,22 @@ function getPressureCellStyle(
     return {
       bg: "rgba(56, 189, 248, 0.52)",
       border: "rgba(125, 211, 252, 0.8)",
-      label: `Hochdruck (${Math.round(avgPressure)} hPa)`,
+      label: `${getPressureSystemLabelLoc("high", locale)} (${Math.round(avgPressure)} hPa)`,
       hasStrongDrop: false,
     };
   }
   return {
     bg: "rgba(100, 116, 139, 0.3)",
     border: "rgba(148, 163, 184, 0.35)",
-    label: `Normaldruck (${Math.round(avgPressure)} hPa)`,
+    label: `${getPressureSystemLabelLoc("normal", locale)} (${Math.round(avgPressure)} hPa)`,
     hasStrongDrop: false,
   };
 }
 
-function getElevationCellStyle(elevM: number | null): {
+function getElevationCellStyle(
+  elevM: number | null,
+  tr: (de: string, en: string) => string
+): {
   bg: string;
   border: string;
   bandLabel: string;
@@ -141,34 +149,34 @@ function getElevationCellStyle(elevM: number | null): {
     return {
       bg: "rgba(148, 163, 184, 0.1)",
       border: "rgba(148, 163, 184, 0.18)",
-      bandLabel: "Keine Messung",
+      bandLabel: tr("Keine Messung", "No measurement"),
     };
   }
   if (elevM >= 1000) {
     return {
       bg: "rgba(192, 38, 211, 0.72)",
       border: "rgba(232, 121, 249, 0.9)",
-      bandLabel: `${elevM} m (Gebirge)`,
+      bandLabel: tr(`${elevM} m (Gebirge)`, `${elevM} m (mountains)`),
     };
   }
   if (elevM >= 500) {
     return {
       bg: "rgba(99, 102, 241, 0.72)",
       border: "rgba(129, 140, 248, 0.9)",
-      bandLabel: `${elevM} m (Mittelgebirge)`,
+      bandLabel: tr(`${elevM} m (Mittelgebirge)`, `${elevM} m (low mountains)`),
     };
   }
   if (elevM >= 200) {
     return {
       bg: "rgba(16, 185, 129, 0.65)",
       border: "rgba(52, 211, 153, 0.85)",
-      bandLabel: `${elevM} m (Hügelland)`,
+      bandLabel: tr(`${elevM} m (Hügelland)`, `${elevM} m (hill country)`),
     };
   }
   return {
     bg: "rgba(6, 182, 212, 0.55)",
     border: "rgba(34, 211, 238, 0.8)",
-    bandLabel: `${elevM} m (Tiefland)`,
+    bandLabel: tr(`${elevM} m (Tiefland)`, `${elevM} m (lowland)`),
   };
 }
 
@@ -180,6 +188,7 @@ export function WeatherAltitudeHeatmap({
   onChangeMode,
   onSelectReading,
 }: WeatherAltitudeHeatmapProps) {
+  const { tr, locale } = useI18n();
   const [matrixAxis, setMatrixAxis] = useState<"trend" | "system">("trend");
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [showAllWeatherSignals, setShowAllWeatherSignals] = useState(false);
@@ -195,13 +204,13 @@ export function WeatherAltitudeHeatmap({
     let gLabel: string;
     if (spanHours <= 48) {
       stepMs = 3_600_000; // Stündlich
-      gLabel = "Stunden-Raster";
+      gLabel = tr("Stunden-Raster", "Hourly grid");
     } else if (spanHours <= 95 * 24) {
       stepMs = 24 * 3_600_000; // Täglich
-      gLabel = "Tages-Raster";
+      gLabel = tr("Tages-Raster", "Daily grid");
     } else {
       stepMs = 7 * 24 * 3_600_000; // Wöchentlich
-      gLabel = "Wochen-Raster";
+      gLabel = tr("Wochen-Raster", "Weekly grid");
     }
 
     // Stündlichen Luftdruck + 3h-Delta vorbereiten
@@ -336,19 +345,19 @@ export function WeatherAltitudeHeatmap({
 
       const label =
         stepMs === 3_600_000
-          ? formatTimeDe(isoCur)
-          : formatShortDateDe(isoCur);
+          ? formatTimeLoc(isoCur, locale)
+          : formatShortDateLoc(isoCur, locale);
       const fullLabel =
         stepMs === 3_600_000
-          ? formatDateTimeDe(isoCur)
+          ? formatDateTimeLoc(isoCur, locale)
           : stepMs === 24 * 3_600_000
-          ? new Date(cur).toLocaleDateString("de-DE", {
+          ? new Date(cur).toLocaleDateString(locale === "en" ? "en-GB" : "de-DE", {
               weekday: "short",
               day: "2-digit",
               month: "2-digit",
               year: "numeric",
             })
-          : `Woche ab ${formatShortDateDe(isoCur)}`;
+          : tr(`Woche ab ${formatShortDateLoc(isoCur, locale)}`, `Week from ${formatShortDateLoc(isoCur, locale)}`);
 
       result.push({
         key: `${cur}`,
@@ -372,7 +381,7 @@ export function WeatherAltitudeHeatmap({
     }
 
     return { slots: result, granularityLabel: gLabel };
-  }, [data.episodes, data.weatherHourly, activeMinTs, activeMaxTs]);
+  }, [data.episodes, data.weatherHourly, activeMinTs, activeMaxTs, tr, locale]);
 
   const activeSlot = useMemo(() => {
     if (hoveredKey) {
@@ -391,7 +400,7 @@ export function WeatherAltitudeHeatmap({
   const hasUnknownElevRow =
     activeMatrix.unknown && Object.keys(activeMatrix.unknown).length > 0;
   const matrixRows = hasUnknownElevRow
-    ? [...ELEV_ROWS, { id: "unknown", label: "Ohne Höhenangabe" }]
+    ? [...ELEV_ROWS, { id: "unknown", labelDe: "Ohne Höhenangabe", labelEn: "No altitude given" }]
     : ELEV_ROWS;
 
   // Wähle die 2 aussagekräftigsten Wetter-Signale (immer Druckabfall + das stärkere aus Tief-/Hochdruck)
@@ -457,20 +466,20 @@ export function WeatherAltitudeHeatmap({
           </div>
           {isElevated ? (
             <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-500/25 text-amber-200 border border-amber-400/50 shrink-0">
-              {sig.riskRatio}× häufiger
+              {tr(`${sig.riskRatio}× häufiger`, `${sig.riskRatio}× more frequent`)}
             </span>
           ) : isModerate ? (
             <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-orange-500/20 text-orange-200 border border-orange-400/40 shrink-0">
-              {sig.riskRatio}× leicht erhöht
+              {tr(`${sig.riskRatio}× leicht erhöht`, `${sig.riskRatio}× slightly increased`)}
             </span>
           ) : isNormal ? (
             <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
               <CheckCircle2 className="w-2.5 h-2.5" />
-              {sig.riskRatio}× unauffällig
+              {tr(`${sig.riskRatio}× unauffällig`, `${sig.riskRatio}× unremarkable`)}
             </span>
           ) : (
             <span className="rounded-full px-2 py-0.5 text-[10px] font-medium bg-slate-500/20 text-[var(--text-muted)] shrink-0">
-              Zu wenig Daten
+              {tr("Zu wenig Daten", "Not enough data")}
             </span>
           )}
         </div>
@@ -483,7 +492,7 @@ export function WeatherAltitudeHeatmap({
           <div className="flex flex-col gap-1 text-[11px]">
             <div className="flex items-center gap-2">
               <span className="w-20 text-[var(--text-muted)] shrink-0">
-                Bei Attacken
+                {tr("Bei Attacken", "During attacks")}
               </span>
               <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
                 <div
@@ -502,7 +511,7 @@ export function WeatherAltitudeHeatmap({
             </div>
             <div className="flex items-center gap-2">
               <span className="w-20 text-[var(--text-muted)] shrink-0">
-                Normalzeit
+                {tr("Normalzeit", "Normal time")}
               </span>
               <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
                 <div
@@ -531,16 +540,19 @@ export function WeatherAltitudeHeatmap({
         <div>
           <h3 className="text-sm font-bold flex items-center gap-1.5">
             <Flame className="w-4 h-4 text-amber-400" />
-            Wetter- &amp; Höhen-Heatmap (Muster &amp; Auffälligkeiten)
+            {tr("Wetter- & Höhen-Heatmap (Muster & Auffälligkeiten)", "Weather & altitude heatmap (patterns & anomalies)")}
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
-            Vergleicht deine Kopfschmerzen direkt mit dem tatsächlichen Wetter-Durchschnitt (Basisrate) im gewählten Zeitraum, um echte Zusammenhänge von Zufall zu trennen.
+            {tr(
+              "Vergleicht deine Kopfschmerzen direkt mit dem tatsächlichen Wetter-Durchschnitt (Basisrate) im gewählten Zeitraum, um echte Zusammenhänge von Zufall zu trennen.",
+              "Compares your headaches directly with the actual weather average (base rate) in the selected period to separate real correlations from chance."
+            )}
           </p>
         </div>
 
         <div
           role="group"
-          aria-label="Ansicht Wetter- und Höhen-Heatmap"
+          aria-label={tr("Ansicht Wetter- und Höhen-Heatmap", "Weather and altitude heatmap view")}
           className="inline-flex rounded-xl p-0.5 bg-[var(--surface-elevated)] border border-[var(--border)] shrink-0"
         >
           <button
@@ -554,7 +566,7 @@ export function WeatherAltitudeHeatmap({
             }`}
           >
             <AlignJustify className="w-3.5 h-3.5" />
-            <span>3-Spuren-Zeit</span>
+            <span>{tr("3-Spuren-Zeit", "3-track time")}</span>
           </button>
           <button
             type="button"
@@ -567,7 +579,7 @@ export function WeatherAltitudeHeatmap({
             }`}
           >
             <Grid2x2 className="w-3.5 h-3.5" />
-            <span>2D-Matrix</span>
+            <span>{tr("2D-Matrix", "2D matrix")}</span>
           </button>
         </div>
       </div>
@@ -597,7 +609,7 @@ export function WeatherAltitudeHeatmap({
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold">
                 <Mountain className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Höhen-Effekt (Schmerzstärke)</span>
+                <span>{tr("Höhen-Effekt (Schmerzstärke)", "Altitude effect (pain intensity)")}</span>
               </div>
               {insights.altitudeEffect.status === "elevated" &&
               insights.altitudeEffect.deltaNrs != null ? (
@@ -608,11 +620,11 @@ export function WeatherAltitudeHeatmap({
               ) : insights.altitudeEffect.status === "normal" ? (
                 <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
                   <CheckCircle2 className="w-2.5 h-2.5" />
-                  Ähnlich
+                  {tr("Ähnlich", "Similar")}
                 </span>
               ) : (
                 <span className="rounded-full px-2 py-0.5 text-[10px] font-medium bg-slate-500/20 text-[var(--text-muted)] shrink-0">
-                  ≥ 2 Höhen nötig
+                  {tr("≥ 2 Höhen nötig", "≥ 2 altitudes needed")}
                 </span>
               )}
             </div>
@@ -654,8 +666,11 @@ export function WeatherAltitudeHeatmap({
             )}
             <span>
               {showAllWeatherSignals
-                ? "Weitere Wetter-Faktoren ausblenden"
-                : `Weitere Wetter-Korrelationen (${extraWeatherSignals.length}: 24h-Druck, Temperatur, Luftfeuchte, Niederschlag)`}
+                ? tr("Weitere Wetter-Faktoren ausblenden", "Hide further weather factors")
+                : tr(
+                    `Weitere Wetter-Korrelationen (${extraWeatherSignals.length}: 24h-Druck, Temperatur, Luftfeuchte, Niederschlag)`,
+                    `Further weather correlations (${extraWeatherSignals.length}: 24h pressure, temperature, humidity, precipitation)`
+                  )}
             </span>
           </button>
 
@@ -677,10 +692,19 @@ export function WeatherAltitudeHeatmap({
         <div className="flex flex-col gap-3 w-full min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
             <span>
-              <strong>{granularityLabel}</strong> ({slots.length} Abschnitte) ·
-              Synchron zum aktuellen Zeitstrahl-Ausschnitt
+              <strong>{granularityLabel}</strong> ({slots.length}{" "}
+              {tr("Abschnitte", "sections")}) ·{" "}
+              {tr(
+                "Synchron zum aktuellen Zeitstrahl-Ausschnitt",
+                "Synchronised with the current timeline section"
+              )}
             </span>
-            <span>Antippen / Maus über Spalte zeigt alle Werte</span>
+            <span>
+              {tr(
+                "Antippen / Maus über Spalte zeigt alle Werte",
+                "Tap / hover over a column to show all values"
+              )}
+            </span>
           </div>
 
           {/* 3 synchrone Farbbänder */}
@@ -689,7 +713,7 @@ export function WeatherAltitudeHeatmap({
               {/* Spur 1: Kopfschmerz (NRS) */}
               <div className="flex items-center gap-2">
                 <div className="w-24 text-[11px] font-semibold text-orange-300 shrink-0">
-                  1. Schmerz
+                  {tr("1. Schmerz", "1. Pain")}
                 </div>
                 <div
                   className="flex-1 grid gap-[2px]"
@@ -700,7 +724,7 @@ export function WeatherAltitudeHeatmap({
                   {slots.map((s) => {
                     const isHov = activeSlot?.key === s.key;
                     const painColor =
-                      s.maxPain > 0 ? getPainLevelInfo(s.maxPain).color : null;
+                      s.maxPain > 0 ? getPainLevelInfoLoc(s.maxPain, locale).color : null;
                     return (
                       <button
                         key={`p-${s.key}`}
@@ -713,7 +737,10 @@ export function WeatherAltitudeHeatmap({
                             onSelectReading(s.sampleEpisodeId, s.sampleReadingId);
                           }
                         }}
-                        aria-label={`${s.fullLabel}: Schmerz ${s.maxPain}/10`}
+                        aria-label={tr(
+                          `${s.fullLabel}: Schmerz ${s.maxPain}/10`,
+                          `${s.fullLabel}: pain ${s.maxPain}/10`
+                        )}
                         className={`h-8 rounded-[4px] border flex items-center justify-center text-[10px] font-bold transition relative ${
                           isHov ? "ring-2 ring-white z-10" : ""
                         }`}
@@ -730,7 +757,7 @@ export function WeatherAltitudeHeatmap({
                         {slots.length <= 32 && s.maxPain > 0 ? s.maxPain : ""}
                         {s.coincidentDropAndPain && (
                           <span
-                            title="Zeitlich nahe an Luftdruckabfall"
+                            title={tr("Zeitlich nahe an Luftdruckabfall", "Temporally close to a pressure drop")}
                             className="absolute -top-1 -right-0.5 w-2 h-2 rounded-full bg-fuchsia-400 border border-slate-950"
                           />
                         )}
@@ -743,7 +770,7 @@ export function WeatherAltitudeHeatmap({
               {/* Spur 2: Luftdruck & 3h-Abfall */}
               <div className="flex items-center gap-2">
                 <div className="w-24 text-[11px] font-semibold text-sky-300 shrink-0">
-                  2. Luftdruck
+                  {tr("2. Luftdruck", "2. Air pressure")}
                 </div>
                 <div
                   className="flex-1 grid gap-[2px]"
@@ -753,7 +780,7 @@ export function WeatherAltitudeHeatmap({
                 >
                   {slots.map((s) => {
                     const isHov = activeSlot?.key === s.key;
-                    const pStyle = getPressureCellStyle(s.avgPressure, s.minDelta3h);
+                    const pStyle = getPressureCellStyle(s.avgPressure, s.minDelta3h, tr, locale);
                     return (
                       <button
                         key={`w-${s.key}`}
@@ -780,7 +807,7 @@ export function WeatherAltitudeHeatmap({
               {/* Spur 3: Höhe ü. NN */}
               <div className="flex items-center gap-2">
                 <div className="w-24 text-[11px] font-semibold text-emerald-300 shrink-0">
-                  3. Höhe ü. NN
+                  {tr("3. Höhe ü. NN", "3. Altitude above sea level")}
                 </div>
                 <div
                   className="flex-1 grid gap-[2px]"
@@ -790,7 +817,7 @@ export function WeatherAltitudeHeatmap({
                 >
                   {slots.map((s) => {
                     const isHov = activeSlot?.key === s.key;
-                    const eStyle = getElevationCellStyle(s.avgElevationM);
+                    const eStyle = getElevationCellStyle(s.avgElevationM, tr);
                     return (
                       <button
                         key={`e-${s.key}`}
@@ -842,22 +869,22 @@ export function WeatherAltitudeHeatmap({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <strong className="text-[var(--text)]">{activeSlot.fullLabel}</strong>
                 <span>
-                  Schmerz:{" "}
+                  {tr("Schmerz:", "Pain:")}{" "}
                   <strong
                     style={{
                       color:
                         activeSlot.maxPain > 0
-                          ? getPainLevelInfo(activeSlot.maxPain).color
+                          ? getPainLevelInfoLoc(activeSlot.maxPain, locale).color
                           : "var(--text-muted)",
                     }}
                   >
                     {activeSlot.maxPain > 0
-                      ? `${activeSlot.maxPain}/10 (${getPainLevelInfo(activeSlot.maxPain).label})`
-                      : "0 (schmerzfrei)"}
+                      ? `${activeSlot.maxPain}/10 (${getPainLevelInfoLoc(activeSlot.maxPain, locale).label})`
+                      : tr("0 (schmerzfrei)", "0 (pain-free)")}
                   </strong>
                 </span>
                 <span className="text-sky-300">
-                  Druck:{" "}
+                  {tr("Druck:", "Pressure:")}{" "}
                   <strong>
                     {activeSlot.avgPressure != null
                       ? `${Math.round(activeSlot.avgPressure)} hPa MSLP`
@@ -868,11 +895,11 @@ export function WeatherAltitudeHeatmap({
                     : ""}
                 </span>
                 <span className="text-emerald-300">
-                  Höhe:{" "}
+                  {tr("Höhe:", "Altitude:")}{" "}
                   <strong>
                     {activeSlot.avgElevationM != null
-                      ? `${activeSlot.avgElevationM} m ü. NN`
-                      : "keine Messung"}
+                      ? `${activeSlot.avgElevationM} ${tr("m ü. NN", "m above sea level")}`
+                      : tr("keine Messung", "no measurement")}
                   </strong>
                   {activeSlot.locationLabel ? ` (${activeSlot.locationLabel})` : ""}
                 </span>
@@ -880,7 +907,7 @@ export function WeatherAltitudeHeatmap({
               {activeSlot.coincidentDropAndPain && (
                 <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-fuchsia-500/20 border border-fuchsia-400/50 text-fuchsia-200">
                   <AlertCircle className="w-3 h-3" />
-                  Koinzidenz: Druckabfall + Kopfschmerz
+                  {tr("Koinzidenz: Druckabfall + Kopfschmerz", "Coincidence: pressure drop + headache")}
                 </span>
               )}
             </div>
@@ -889,20 +916,20 @@ export function WeatherAltitudeHeatmap({
           {/* Farb-Legende der 3 Spuren */}
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="font-semibold text-orange-300">Schmerz:</span>
+              <span className="font-semibold text-orange-300">{tr("Schmerz:", "Pain:")}</span>
               <span className="w-2.5 h-2.5 rounded-sm bg-yellow-400 inline-block" /> 1–3
               <span className="w-2.5 h-2.5 rounded-sm bg-orange-500 inline-block" /> 4–6
               <span className="w-2.5 h-2.5 rounded-sm bg-red-600 inline-block" /> 7–10
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="font-semibold text-sky-300">Luftdruck:</span>
-              <span className="w-2.5 h-2.5 rounded-sm bg-fuchsia-500 inline-block" /> stark fallend
-              <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" /> fallend
-              <span className="w-2.5 h-2.5 rounded-sm bg-yellow-500/70 inline-block" /> Tief
-              <span className="w-2.5 h-2.5 rounded-sm bg-sky-400/70 inline-block" /> Hoch
+              <span className="font-semibold text-sky-300">{tr("Luftdruck:", "Air pressure:")}</span>
+              <span className="w-2.5 h-2.5 rounded-sm bg-fuchsia-500 inline-block" /> {tr("stark fallend", "falling rapidly")}
+              <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" /> {tr("fallend", "falling")}
+              <span className="w-2.5 h-2.5 rounded-sm bg-yellow-500/70 inline-block" /> {tr("Tief", "Low")}
+              <span className="w-2.5 h-2.5 rounded-sm bg-sky-400/70 inline-block" /> {tr("Hoch", "High")}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="font-semibold text-emerald-300">Höhe:</span>
+              <span className="font-semibold text-emerald-300">{tr("Höhe:", "Altitude:")}</span>
               <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500/70 inline-block" /> &lt;200m
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/80 inline-block" /> 200–500m
               <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500/80 inline-block" /> 500–1000m
@@ -915,7 +942,10 @@ export function WeatherAltitudeHeatmap({
         <div className="flex flex-col gap-3 w-full min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-[var(--text-muted)]">
-              Farbe = Ø Schmerzstärke (NRS 0–10) · Zahl = Ø NRS und Anzahl Episoden je Kombination
+              {tr(
+                "Farbe = Ø Schmerzstärke (NRS 0–10) · Zahl = Ø NRS und Anzahl Episoden je Kombination",
+                "Colour = Ø pain intensity (NRS 0–10) · Number = Ø NRS and number of episodes per combination"
+              )}
             </span>
             <div className="inline-flex rounded-lg p-0.5 bg-[var(--surface-elevated)] border border-[var(--border)] text-[11px]">
               <button
@@ -927,7 +957,7 @@ export function WeatherAltitudeHeatmap({
                     : "text-[var(--text-muted)]"
                 }`}
               >
-                3h-Druck-Dynamik
+                {tr("3h-Druck-Dynamik", "3h pressure dynamics")}
               </button>
               <button
                 type="button"
@@ -938,7 +968,7 @@ export function WeatherAltitudeHeatmap({
                     : "text-[var(--text-muted)]"
                 }`}
               >
-                Tief / Normal / Hoch
+                {tr("Tief / Normal / Hoch", "Low / Normal / High")}
               </button>
             </div>
           </div>
@@ -948,15 +978,15 @@ export function WeatherAltitudeHeatmap({
               <thead>
                 <tr>
                   <th className="text-left text-[11px] font-semibold text-[var(--text-muted)] px-1.5 py-1 w-28 sm:w-40">
-                    Höhe \ Druck
+                    {tr("Höhe \\ Druck", "Altitude \\ Pressure")}
                   </th>
                   {matrixCols.map((col) => (
                     <th key={col.id} className="text-center px-2 py-1">
                       <div className="font-semibold text-[var(--text)]">
-                        {col.label}
+                        {tr(col.labelDe, col.labelEn)}
                       </div>
                       <div className="text-[10px] font-normal text-[var(--text-muted)]">
-                        {col.sub}
+                        {tr(col.subDe, col.subEn)}
                       </div>
                     </th>
                   ))}
@@ -966,7 +996,7 @@ export function WeatherAltitudeHeatmap({
                 {matrixRows.map((row) => (
                   <tr key={row.id}>
                     <td className="px-2 py-2 font-medium text-[11px] text-[var(--text-muted)] whitespace-nowrap">
-                      {row.label}
+                      {tr(row.labelDe, row.labelEn)}
                     </td>
                     {matrixCols.map((col) => {
                       const cell = activeMatrix[row.id]?.[col.id];
@@ -980,7 +1010,7 @@ export function WeatherAltitudeHeatmap({
                           </td>
                         );
                       }
-                      const pInfo = getPainLevelInfo(Math.round(cell.avgIntensity));
+                      const pInfo = getPainLevelInfoLoc(Math.round(cell.avgIntensity), locale);
                       return (
                         <td
                           key={`${row.id}-${col.id}`}
@@ -1014,11 +1044,14 @@ export function WeatherAltitudeHeatmap({
           <div className="rounded-xl p-3 bg-[var(--surface-elevated)]/70 border border-[var(--border)] flex flex-col gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold">
               <Pill className="w-3.5 h-3.5 text-sky-400" />
-              <span>Wirkungsanalyse (IHS 2h-Endpunkt)</span>
+              <span>{tr("Wirkungsanalyse (IHS 2h-Endpunkt)", "Efficacy analysis (IHS 2h endpoint)")}</span>
             </div>
             {(insights.medicationEfficacy?.length ?? 0) === 0 ? (
               <p className="text-[11px] text-[var(--text-muted)]">
-                Keine Akutmedikamente oder Hilfen im Zeitraum erfasst.
+                {tr(
+                  "Keine Akutmedikamente oder Hilfen im Zeitraum erfasst.",
+                  "No acute medication or reliefs recorded in the period."
+                )}
               </p>
             ) : (
               <EfficacyLabList items={insights.medicationEfficacy!} />
@@ -1029,12 +1062,12 @@ export function WeatherAltitudeHeatmap({
           <div className="rounded-xl p-3 bg-[var(--surface-elevated)]/70 border border-[var(--border)] flex flex-col gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold">
               <Clock className="w-3.5 h-3.5 text-orange-400" />
-              <span>Tageszeit bei Attackenbeginn (24h-Uhr)</span>
+              <span>{tr("Tageszeit bei Attackenbeginn (24h-Uhr)", "Time of day at attack onset (24h clock)")}</span>
             </div>
             {(insights.timeOfDayDistribution?.length ?? 0) === 0 ||
             data.stats.episodeCount === 0 ? (
               <p className="text-[11px] text-[var(--text-muted)]">
-                Keine Episoden im Zeitraum.
+                {tr("Keine Episoden im Zeitraum.", "No episodes in the period.")}
               </p>
             ) : (
               <CircadianClockVisual rows={insights.timeOfDayDistribution!} />
@@ -1045,16 +1078,96 @@ export function WeatherAltitudeHeatmap({
           <div className="rounded-xl p-3 bg-[var(--surface-elevated)]/70 border border-[var(--border)] flex flex-col gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5 text-violet-400" />
-              <span>Auslöser-Trefferquote (0–24h)</span>
+              <span>{tr("Auslöser-Trefferquote (0–24h)", "Trigger hit rate (0–24h)")}</span>
             </div>
             {(insights.triggerCorrelations?.length ?? 0) === 0 ? (
               <p className="text-[11px] text-[var(--text-muted)]">
-                Keine Ernährung oder Auslöser im Zeitraum erfasst.
+                {tr(
+                  "Keine Ernährung oder Auslöser im Zeitraum erfasst.",
+                  "No nutrition or triggers recorded in the period."
+                )}
               </p>
             ) : (
               <TriggerLabList items={insights.triggerCorrelations!} />
             )}
           </div>
+
+          {/* 4. Wetter-Vorlauf (1–3 Tage): Attacken vor einem Wetterumschwung + Trefferquote */}
+          {insights.weatherLeadTime && (
+            <div
+              className={`rounded-xl p-3 border flex flex-col gap-2 ${
+                insights.weatherLeadTime.status === "elevated" ||
+                insights.weatherLeadTime.status === "moderate"
+                  ? "bg-cyan-500/10 border-cyan-500/45"
+                  : "bg-[var(--surface-elevated)]/70 border-[var(--border)]"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <CloudRain className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span>{tr("Wetter-Vorlauf (1–3 Tage)", "Weather lead time (1–3 days)")}</span>
+                </div>
+                {insights.weatherLeadTime.status === "insufficient" ? (
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-medium bg-slate-500/20 text-[var(--text-muted)] shrink-0">
+                    {tr("Zu wenig Daten", "Not enough data")}
+                  </span>
+                ) : insights.weatherLeadTime.riskRatio != null ? (
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 shrink-0">
+                    {tr(
+                      `${insights.weatherLeadTime.riskRatio}× erhöht`,
+                      `${insights.weatherLeadTime.riskRatio}× increased`
+                    )}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--text-muted)]">
+                    {tr("Attacken mit folgendem Umschwung", "Attacks with a following change")}
+                  </span>
+                  <strong>{insights.weatherLeadTime.episodePct}%</strong>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--text-muted)]">
+                    {tr("Vorhersage-Trefferquote", "Forecast hit rate")}
+                  </span>
+                  <strong>
+                    {insights.weatherLeadTime.hitRatePct != null
+                      ? `${insights.weatherLeadTime.hitRatePct}%`
+                      : "–"}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="flex items-end gap-2">
+                {insights.weatherLeadTime.byLeadDay.map((d) => {
+                  const maxEpisodes = Math.max(
+                    1,
+                    ...insights.weatherLeadTime!.byLeadDay.map((x) => x.episodes)
+                  );
+                  return (
+                    <div key={d.days} className="flex-1 flex flex-col items-center gap-1">
+                      <div className="w-full h-12 rounded-md bg-[var(--border)] flex items-end overflow-hidden">
+                        <div
+                          className="w-full rounded-md bg-cyan-400/70 transition-all"
+                          style={{ height: `${Math.round((d.episodes / maxEpisodes) * 100)}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-[var(--text-muted)]">
+                        {tr(`${d.days} Tag${d.days > 1 ? "e" : ""}`, `${d.days}d`)}
+                      </span>
+                      <span className="text-[10px] font-semibold">{d.episodes}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                {insights.weatherLeadTime.summary}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -1062,7 +1175,10 @@ export function WeatherAltitudeHeatmap({
       <div className="flex items-start gap-2 text-[11px] text-[var(--text-muted)] pt-2 border-t border-[var(--border)]">
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--brand)]" />
         <span>
-          Ein erhöhter Risiko-Faktor (&gt; 1,8×) hebt einen auffälligen zeitlichen Zusammenhang gegenüber dem Gesamtwetter hervor – er ersetzt jedoch keinen Kausalbeweis (andere Faktoren wie Schlaf, Stress oder Zyklus können parallel wirken).
+          {tr(
+            "Ein erhöhter Risiko-Faktor (> 1,8×) hebt einen auffälligen zeitlichen Zusammenhang gegenüber dem Gesamtwetter hervor – er ersetzt jedoch keinen Kausalbeweis (andere Faktoren wie Schlaf, Stress oder Zyklus können parallel wirken).",
+            "An elevated risk factor (> 1.8×) highlights a notable temporal correlation compared to the overall weather – but it does not replace causal proof (other factors such as sleep, stress or cycle may act in parallel)."
+          )}
         </span>
       </div>
     </section>

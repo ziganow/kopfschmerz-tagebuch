@@ -12,6 +12,8 @@ import {
   fetchElevations,
   reverseGeocodeLabel,
 } from "@/lib/weather";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const patchEpisodeSchema = z.object({
   action: z.enum(["stop", "update"]).default("update"),
@@ -21,7 +23,7 @@ const patchEpisodeSchema = z.object({
     .enum(["headache", "migraine", "migraine_aura", "cluster"])
     .optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
-  symptoms: z.array(z.string().max(40)).max(20).optional(),
+  symptoms: z.array(z.string().max(64)).max(20).optional(),
   impairment: z.enum(["none", "mild", "severe"]).nullable().optional(),
   regions: z.array(z.string()).optional(),
   regionLevels: z.record(z.string(), z.number().int().min(1).max(10)).optional(),
@@ -33,12 +35,16 @@ const patchEpisodeSchema = z.object({
 });
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const db = await getDb();
@@ -48,7 +54,10 @@ export async function GET(
     .where(and(eq(episodes.id, id), eq(episodes.userId, user.id)))
     .limit(1);
   if (!row) {
-    return NextResponse.json({ error: "Episode nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Episode nicht gefunden.", "Episode not found.") },
+      { status: 404 }
+    );
   }
   const [hydrated] = await hydrateEpisodes([row]);
   return NextResponse.json({ episode: hydrated });
@@ -58,9 +67,13 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const db = await getDb();
@@ -70,14 +83,21 @@ export async function PATCH(
     .where(and(eq(episodes.id, id), eq(episodes.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Episode nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Episode nicht gefunden.", "Episode not found.") },
+      { status: 404 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = patchEpisodeSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -181,7 +201,7 @@ export async function PATCH(
     if (targetReading) {
       const resolvedLabel =
         parsed.data.locationLabel ||
-        (await reverseGeocodeLabel(parsed.data.latitude, parsed.data.longitude)) ||
+        (await reverseGeocodeLabel(parsed.data.latitude, parsed.data.longitude, locale)) ||
         `${parsed.data.latitude.toFixed(2)}°, ${parsed.data.longitude.toFixed(2)}°`;
       const [elev] = await fetchElevations([
         { lat: parsed.data.latitude, lon: parsed.data.longitude },
@@ -208,7 +228,7 @@ export async function PATCH(
     if (!locationLabel && lat != null && lon != null) {
       locationLabel =
         parsed.data.latitude != null
-          ? (await reverseGeocodeLabel(lat, lon)) ??
+          ? (await reverseGeocodeLabel(lat, lon, locale)) ??
             `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`
           : user.defaultLocationName ?? `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
     }
@@ -278,9 +298,13 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const db = await getDb();
@@ -290,7 +314,10 @@ export async function DELETE(
     .where(and(eq(episodes.id, id), eq(episodes.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Episode nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Episode nicht gefunden.", "Episode not found.") },
+      { status: 404 }
+    );
   }
   await db.delete(episodes).where(eq(episodes.id, id));
   await logActivity({

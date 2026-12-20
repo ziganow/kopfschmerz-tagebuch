@@ -3,6 +3,7 @@ import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { getDb } from "@/db";
 import { weatherHourly, weatherSnapshots, type WeatherHourly, type WeatherSnapshot } from "@/db/schema";
 import { classifyPressure, interpretWmoCode } from "@/lib/constants";
+import type { Locale } from "@/lib/i18n/types";
 
 const FETCH_TIMEOUT_MS = 8000;
 
@@ -372,13 +373,16 @@ export interface GeocodeResult {
   displayLabel: string;
 }
 
-export async function searchLocations(query: string): Promise<GeocodeResult[]> {
+export async function searchLocations(
+  query: string,
+  locale: Locale = "de"
+): Promise<GeocodeResult[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
   const params = new URLSearchParams({
     name: trimmed,
     count: "6",
-    language: "de",
+    language: locale,
     format: "json",
   });
   const data = await fetchJsonWithTimeout<{
@@ -402,13 +406,17 @@ export async function searchLocations(query: string): Promise<GeocodeResult[]> {
   }));
 }
 
-export async function reverseGeocodeLabel(lat: number, lon: number): Promise<string | null> {
+export async function reverseGeocodeLabel(
+  lat: number,
+  lon: number,
+  locale: Locale = "de"
+): Promise<string | null> {
   const params = new URLSearchParams({
     lat: lat.toFixed(4),
     lon: lon.toFixed(4),
     format: "json",
     zoom: "12",
-    "accept-language": "de",
+    "accept-language": locale,
   });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);

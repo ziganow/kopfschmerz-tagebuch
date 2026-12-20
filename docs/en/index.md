@@ -40,7 +40,7 @@ Start and stop attacks with a single tap while weather, MSLP pressure, GPS, and 
 :link: diary
 :link-type: doc
 
-Switch between Classic List and Diary Mode: 30-minute 2-column Day Calendar, Book-Style Week View (Mon–Wed | Thu–Sun), DMKG Month Calendar, and 12-Month Year Overview — with a smart 3-step entry dialog on double-click.
+Switch between Classic List and Diary Mode: 30-minute 2-column Day Calendar, Book-Style Week View (Mon–Wed | Thu–Sun), DMKG Month Calendar, and 12-Month Year Overview — with a guided entry assistant on double-click.
 :::
 
 :::{grid-item-card} 💉 Long-Term Prophylaxis & Cannabis/CBD
@@ -54,7 +54,7 @@ Track monthly CGRP injections (Aimovig 70/140 mg, Ajovy, Emgality), Botox, or or
 :link: analytics
 :link-type: doc
 
-Interactive Zoom/Pan Timeline, Head Heatmap, **2D Matrix of Pain Regions × Influences**, 7 Weather Base-Rate Risk Ratios, 3-Track Pattern Heatmap, 24h Circadian Clock, Altitude Profile, and OpenStreetMap Geo-Heatmap.
+Interactive Zoom/Pan Timeline, Head Heatmap, **2D Matrix of Pain Regions × Influences**, 7 Weather Base-Rate Risk Ratios incl. weather lead time (1–3 days) & hit rate, 3-Track Pattern Heatmap, 24h Circadian Clock, Altitude Profile, and OpenStreetMap Geo-Heatmap.
 :::
 
 :::{grid-item-card} 🧠 AI Neurology Agent, Doctor Portal & A4 PDF

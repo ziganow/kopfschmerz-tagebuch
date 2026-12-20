@@ -2,25 +2,33 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SwRegister } from "@/components/SwRegister";
 import { I18nProvider } from "@/lib/i18n";
+import { translate } from "@/lib/i18n/types";
+import { getServerLocale } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Kopfschmerztagebuch",
-  description:
-    "Automatisiertes Kopfschmerztagebuch mit interaktivem Kopf-Diagramm, Wetter, Luftdruck, Zeitstrahl und PDF-Arztbericht.",
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "Kopfschmerz",
-  },
-  icons: {
-    icon: [
-      { url: "/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
-      { url: "/icon.svg?v=2", type: "image/svg+xml" },
-    ],
-    apple: [{ url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  return {
+    title: translate(locale, "Kopfschmerztagebuch", "Headache Diary"),
+    description: translate(
+      locale,
+      "Automatisiertes Kopfschmerztagebuch mit interaktivem Kopf-Diagramm, Wetter, Luftdruck, Zeitstrahl und PDF-Arztbericht.",
+      "Automated headache diary with an interactive head diagram, weather, air pressure, timeline and PDF doctor report."
+    ),
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "black-translucent",
+      title: translate(locale, "Kopfschmerz", "Headache"),
+    },
+    icons: {
+      icon: [
+        { url: "/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
+        { url: "/icon.svg?v=2", type: "image/svg+xml" },
+      ],
+      apple: [{ url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
+    },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -40,13 +48,14 @@ try {
 } catch (e) {}
 `;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const locale = await getServerLocale();
   return (
-    <html lang="de" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: FOUC_SCRIPT }} />

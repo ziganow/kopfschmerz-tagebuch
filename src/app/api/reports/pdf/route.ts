@@ -18,11 +18,13 @@ import {
   HeadachePdfReport,
   type PdfAiAnalysisAttachment,
 } from "@/lib/pdf-report";
-import { normalizeLocale } from "@/lib/i18n/types";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const { searchParams } = new URL(req.url);
   const shareToken = searchParams.get("shareToken") ?? undefined;
 
@@ -39,7 +41,13 @@ export async function GET(req: Request) {
     doctorCtx = await getActiveDoctorShare(shareToken);
     if (!doctorCtx) {
       return NextResponse.json(
-        { error: "Arzt-Sitzung ungültig oder abgelaufen." },
+        {
+          error: translate(
+            locale,
+            "Arzt-Sitzung ungültig oder abgelaufen.",
+            "Doctor session invalid or expired."
+          ),
+        },
         { status: 401 }
       );
     }
@@ -54,7 +62,10 @@ export async function GET(req: Request) {
   } else {
     patientUser = await getCurrentUser();
     if (!patientUser) {
-      return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+      return NextResponse.json(
+        { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+        { status: 401 }
+      );
     }
     targetUserId = patientUser.id;
     patientName = patientUser.displayName;
@@ -83,7 +94,6 @@ export async function GET(req: Request) {
     searchParams.get("triggers") !== "false" &&
     (!doctorPerms || doctorPerms.allowNutritionAndTriggers);
   const requestedAiReportId = searchParams.get("aiReportId") ?? undefined;
-  const locale = normalizeLocale(searchParams.get("lang"), "de");
   const rawTypeFilter = searchParams.get("headacheType");
   const headacheTypeFilter: "all" | "headache" | "migraine" | "cluster" =
     rawTypeFilter === "headache" ||
@@ -96,6 +106,7 @@ export async function GET(req: Request) {
     fromIso: fromDate.toISOString(),
     toIso: toDate.toISOString(),
     headacheTypeFilter,
+    locale,
   });
   const analytics = doctorPerms
     ? applyDoctorSharePermissions(rawAnalytics, doctorPerms)
@@ -160,6 +171,7 @@ export async function GET(req: Request) {
       showTriggers,
       isDoctorView,
       aiAnalysis,
+      locale,
     }) as React.ReactElement<React.ComponentProps<typeof import("@react-pdf/renderer").Document>>
   );
 

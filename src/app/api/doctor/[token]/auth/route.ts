@@ -12,6 +12,8 @@ import {
 } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { parseDoctorPermissions } from "@/lib/doctor-permissions";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const pinSchema = z.object({
   pin: z.string().trim().min(4).max(16),
@@ -88,6 +90,7 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ token: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const { token } = await context.params;
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -116,7 +119,13 @@ export async function POST(
       shareId: share?.id ?? null,
     });
     return NextResponse.json(
-      { error: "Zu viele Fehlversuche. Bitte später erneut versuchen." },
+      {
+        error: translate(
+          locale,
+          "Zu viele Fehlversuche. Bitte später erneut versuchen.",
+          "Too many failed attempts. Please try again later."
+        ),
+      },
       { status: 429 }
     );
   }
@@ -124,7 +133,10 @@ export async function POST(
   const body = await req.json().catch(() => null);
   const parsed = pinSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Bitte gültige PIN eingeben." }, { status: 400 });
+    return NextResponse.json(
+      { error: translate(locale, "Bitte gültige PIN eingeben.", "Please enter a valid PIN.") },
+      { status: 400 }
+    );
   }
 
   if (!share || share.revokedAt || new Date(share.expiresAt).getTime() < Date.now()) {
@@ -139,7 +151,13 @@ export async function POST(
       shareId: share?.id ?? null,
     });
     return NextResponse.json(
-      { error: "Dieser Freigabe-Link ist ungültig oder abgelaufen." },
+      {
+        error: translate(
+          locale,
+          "Dieser Freigabe-Link ist ungültig oder abgelaufen.",
+          "This share link is invalid or expired."
+        ),
+      },
       { status: 404 }
     );
   }
@@ -156,7 +174,10 @@ export async function POST(
       shareId: share.id,
       details: { label: share.label },
     });
-    return NextResponse.json({ error: "PIN ist nicht korrekt." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "PIN ist nicht korrekt.", "PIN is incorrect.") },
+      { status: 401 }
+    );
   }
 
   resetRateLimit(limitKey);
@@ -176,7 +197,10 @@ export async function POST(
     .where(eq(users.id, share.userId))
     .limit(1);
   if (!patient) {
-    return NextResponse.json({ error: "Patient nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Patient nicht gefunden.", "Patient not found.") },
+      { status: 404 }
+    );
   }
 
   await setDoctorSessionCookie(share.id, share.token, share.userId);

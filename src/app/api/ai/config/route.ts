@@ -12,6 +12,8 @@ import {
   normalizeBaseUrl,
   type AiProviderId,
 } from "@/lib/ai-providers";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const updateConfigSchema = z.object({
   provider: z.enum(["ollama", "gemini", "anthropic", "openai"]),
@@ -22,10 +24,14 @@ const updateConfigSchema = z.object({
   anonymizeCloudData: z.boolean().optional(),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const db = await getDb();
@@ -70,16 +76,24 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = updateConfigSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige KI-Konfiguration." },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige KI-Konfiguration.", "Invalid AI configuration."),
+      },
       { status: 400 }
     );
   }
@@ -87,10 +101,15 @@ export async function PUT(req: Request) {
   const provider: AiProviderId = parsed.data.provider;
   let normalizedUrl: string;
   try {
-    normalizedUrl = normalizeBaseUrl(provider, parsed.data.baseUrl);
+    normalizedUrl = normalizeBaseUrl(provider, parsed.data.baseUrl, locale);
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Ungültige Server-URL." },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : translate(locale, "Ungültige Server-URL.", "Invalid server URL."),
+      },
       { status: 400 }
     );
   }

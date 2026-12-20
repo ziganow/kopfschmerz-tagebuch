@@ -18,14 +18,16 @@ import {
   List,
 } from "lucide-react";
 import type { TagDto, UserProfile } from "@/lib/client-types";
-import { formatDateTimeDe, requestBrowserLocation } from "@/lib/client-types";
-import type { HistoryDisplayMode } from "@/lib/preferences";
+import { requestBrowserLocation } from "@/lib/client-types";
+import { formatDateTimeLoc, translateTagNameLoc, useI18n } from "@/lib/i18n";
+import type { HistoryDisplayMode, ViewMode } from "@/lib/preferences";
 import {
   DEFAULT_DOCTOR_PERMISSIONS,
   DOCTOR_PERMISSION_ITEMS,
   type DoctorSharePermissions,
 } from "@/lib/doctor-permissions";
 import { ViewHelpButton } from "./ViewHelpButton";
+import { ViewModeSwitch } from "./ViewModeSwitch";
 import { ActivityLogPanel } from "./ActivityLogPanel";
 import { AiSettingsCard } from "./AiSettingsCard";
 import { ProphylaxisCard } from "./ProphylaxisCard";
@@ -46,6 +48,8 @@ interface DoctorShareRow {
 interface SettingsViewProps {
   user: UserProfile;
   tags: TagDto[];
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
   onUserUpdated: (user: UserProfile) => void;
   onRefreshAll: () => Promise<void>;
   onLogout: () => Promise<void>;
@@ -54,16 +58,24 @@ interface SettingsViewProps {
 export function SettingsView({
   user,
   tags,
+  viewMode,
+  onViewModeChange,
   onUserUpdated,
   onRefreshAll,
   onLogout,
 }: SettingsViewProps) {
+  const { tr, locale } = useI18n();
   // Theme (3-state: system / dark / light per Modern Web Guidance)
   const [theme, setTheme] = useState<"system" | "dark" | "light">("system");
   const [historyMode, setHistoryMode] = useState<HistoryDisplayMode>(
     user.preferences?.historyMode ?? "list"
   );
   const [historyModeMsg, setHistoryModeMsg] = useState("");
+
+  // Diary wizard: pre-select frequent & recently used tags (opt-in)
+  const [prefillTags, setPrefillTags] = useState(
+    user.preferences?.prefillTags === true
+  );
 
   // Default Location
   const [cityQuery, setCityQuery] = useState("");
@@ -124,6 +136,33 @@ export function SettingsView({
     setHistoryMode(user.preferences?.historyMode ?? "list");
   }, [user.preferences?.historyMode]);
 
+  useEffect(() => {
+    setPrefillTags(user.preferences?.prefillTags === true);
+  }, [user.preferences?.prefillTags]);
+
+  async function handleTogglePrefillTags(next: boolean) {
+    setPrefillTags(next);
+    try {
+      const raw = localStorage.getItem("kopf_prefs_v1");
+      const parsed = raw ? JSON.parse(raw) : {};
+      localStorage.setItem(
+        "kopf_prefs_v1",
+        JSON.stringify({ ...parsed, prefillTags: next })
+      );
+    } catch {
+      // ignorieren
+    }
+    const res = await fetch("/api/users/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferences: { prefillTags: next } }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.user) onUserUpdated(data.user);
+    }
+  }
+
   async function handleChangeHistoryMode(next: HistoryDisplayMode) {
     setHistoryMode(next);
     setHistoryModeMsg("");
@@ -147,8 +186,14 @@ export function SettingsView({
       if (data.user) onUserUpdated(data.user);
       setHistoryModeMsg(
         next === "diary"
-          ? "Tagebuch-Modus aktiviert (Monat · Woche · Tag · Liste im Tab „Tagebuch“)."
-          : "Klassische Listen-Ansicht aktiviert."
+          ? tr(
+              "Tagebuch-Modus aktiviert (Monat · Woche · Tag · Liste im Tab „Tagebuch“).",
+              "Diary mode activated (Month · Week · Day · List in the “Diary” tab)."
+            )
+          : tr(
+              "Klassische Listen-Ansicht aktiviert.",
+              "Classic list view activated."
+            )
       );
     }
   }
@@ -214,15 +259,22 @@ export function SettingsView({
       onUserUpdated(data.user);
       setCityResults([]);
       setCityQuery("");
-      setLocMsg(`Standard-Ort gespeichert: ${name}`);
+      setLocMsg(
+        tr(`Standard-Ort gespeichert: ${name}`, `Default location saved: ${name}`)
+      );
     }
   }
 
   async function useCurrentGps() {
-    setLocMsg("Suche GPS…");
+    setLocMsg(tr("Suche GPS…", "Searching GPS…"));
     const coords = await requestBrowserLocation(6000);
     if (!coords) {
-      setLocMsg("GPS nicht verfügbar. Bitte Ort über die Suche wählen.");
+      setLocMsg(
+        tr(
+          "GPS nicht verfügbar. Bitte Ort über die Suche wählen.",
+          "GPS unavailable. Please choose a location via search."
+        )
+      );
       return;
     }
     await saveLocation(
@@ -328,13 +380,18 @@ export function SettingsView({
     });
     const data = await res.json();
     if (!res.ok) {
-      setUserMsg(data.error || "Fehler beim Anlegen.");
+      setUserMsg(data.error || tr("Fehler beim Anlegen.", "Failed to create."));
       return;
     }
     setNewUsername("");
     setNewDisplayName("");
     setNewPassword("");
-    setUserMsg(`Patienten-Konto "${data.user.displayName}" angelegt.`);
+    setUserMsg(
+      tr(
+        `Patienten-Konto "${data.user.displayName}" angelegt.`,
+        `Patient account "${data.user.displayName}" created.`
+      )
+    );
     await loadUsers();
   }
 
@@ -351,11 +408,16 @@ export function SettingsView({
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setProfileMsg(data.error || "Fehler beim Speichern.");
+      setProfileMsg(data.error || tr("Fehler beim Speichern.", "Failed to save."));
       return;
     }
     if (data.user) onUserUpdated(data.user);
-    setProfileMsg("Patientendaten gespeichert (erscheinen im Arzt-PDF).");
+    setProfileMsg(
+      tr(
+        "Patientendaten gespeichert (erscheinen im Arzt-PDF).",
+        "Patient data saved (will appear in the doctor PDF)."
+      )
+    );
   }
 
   async function handleChangePassword(e: React.FormEvent) {
@@ -368,21 +430,24 @@ export function SettingsView({
     });
     const data = await res.json();
     if (!res.ok) {
-      setPwMsg(data.error || "Fehler beim Ändern.");
+      setPwMsg(data.error || tr("Fehler beim Ändern.", "Failed to change."));
       return;
     }
     setCurPw("");
     setNextPw("");
-    setPwMsg("Passwort erfolgreich geändert.");
+    setPwMsg(tr("Passwort erfolgreich geändert.", "Password changed successfully."));
   }
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5 w-full min-w-0 max-w-4xl mx-auto">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-bold">Einstellungen & Arzt-Freigaben</h2>
+          <h2 className="text-lg font-bold">
+            {tr("Einstellungen & Arzt-Freigaben", "Settings & Doctor Sharing")}
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Angemeldet als <strong>{user.displayName}</strong> (@{user.username})
+            {tr("Angemeldet als", "Signed in as")}{" "}
+            <strong>{user.displayName}</strong> (@{user.username})
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -392,7 +457,7 @@ export function SettingsView({
             className="rounded-xl px-3.5 py-2 text-xs font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-red-500/50 hover:text-red-400 transition inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Abmelden</span>
+            <span>{tr("Abmelden", "Sign out")}</span>
           </button>
           <ViewHelpButton view="settings" />
         </div>
@@ -406,9 +471,17 @@ export function SettingsView({
         <div className="flex items-center gap-2">
           <Stethoscope className="w-5 h-5 text-[var(--brand)]" />
           <div>
-            <h3 className="text-sm font-bold">Arzt-Zugang (Nur-Lesen per Link & PIN)</h3>
+            <h3 className="text-sm font-bold">
+              {tr(
+                "Arzt-Zugang (Nur-Lesen per Link & PIN)",
+                "Doctor access (read-only via link & PIN)"
+              )}
+            </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Erzeuge einen zeitlich begrenzten Link. Der Arzt sieht ausschließlich Auswertungen, Zeitstrahl und PDF-Export – keine Bearbeitung möglich.
+              {tr(
+                "Erzeuge einen zeitlich begrenzten Link. Der Arzt sieht ausschließlich Auswertungen, Zeitstrahl und PDF-Export – keine Bearbeitung möglich.",
+                "Create a time-limited link. The doctor sees only analytics, timeline and PDF export – no editing possible."
+              )}
             </p>
           </div>
         </div>
@@ -419,39 +492,45 @@ export function SettingsView({
             required
             value={shareLabel}
             onChange={(e) => setShareLabel(e.target.value)}
-            placeholder="z. B. Dr. Müller (Neurologie)"
+            placeholder={tr("z. B. Dr. Müller (Neurologie)", "e.g. Dr. Smith (Neurology)")}
             className="sm:col-span-2 rounded-xl px-3 py-2 text-sm bg-[var(--surface-elevated)] border border-[var(--border)]"
           />
           <select
             value={shareExpiryDays}
             onChange={(e) => setShareExpiryDays(Number(e.target.value))}
-            aria-label="Gültigkeitsdauer"
+            aria-label={tr("Gültigkeitsdauer", "Validity period")}
             className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
           >
-            <option value={1}>Gültig: 24 Std</option>
-            <option value={7}>Gültig: 7 Tage</option>
-            <option value={14}>Gültig: 14 Tage</option>
-            <option value={30}>Gültig: 30 Tage</option>
-            <option value={90}>Gültig: 90 Tage</option>
+            <option value={1}>{tr("Gültig: 24 Std", "Valid: 24 hours")}</option>
+            <option value={7}>{tr("Gültig: 7 Tage", "Valid: 7 days")}</option>
+            <option value={14}>{tr("Gültig: 14 Tage", "Valid: 14 days")}</option>
+            <option value={30}>{tr("Gültig: 30 Tage", "Valid: 30 days")}</option>
+            <option value={90}>{tr("Gültig: 90 Tage", "Valid: 90 days")}</option>
           </select>
           <select
             value={shareRangeDays}
             onChange={(e) => setShareRangeDays(e.target.value)}
-            aria-label="Sichtbarer Datenzeitraum"
+            aria-label={tr("Sichtbarer Datenzeitraum", "Visible data range")}
             className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
           >
-            <option value="30">Daten: letzte 30 Tage</option>
-            <option value="90">Daten: letzte 90 Tage</option>
-            <option value="365">Daten: letztes Jahr</option>
-            <option value="">Daten: gesamter Zeitraum</option>
+            <option value="30">{tr("Daten: letzte 30 Tage", "Data: last 30 days")}</option>
+            <option value="90">{tr("Daten: letzte 90 Tage", "Data: last 90 days")}</option>
+            <option value="365">{tr("Daten: letztes Jahr", "Data: last year")}</option>
+            <option value="">{tr("Daten: gesamter Zeitraum", "Data: entire period")}</option>
           </select>
           <div className="sm:col-span-4 rounded-xl p-3 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2">
             <div>
               <div className="text-xs font-bold">
-                Optionale &amp; persönliche Bereiche für diese Freigabe
+                {tr(
+                  "Optionale & persönliche Bereiche für diese Freigabe",
+                  "Optional & personal areas for this share"
+                )}
               </div>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Standard (immer freigegeben): Attacken, Schmerzstärke, Kopfbereiche, Begleitsymptome, Akutmedikation/Prophylaxe/Hilfen sowie Wetter &amp; Luftdruck. Folgende persönliche Bereiche kannst du gezielt verwehren:
+                {tr(
+                  "Standard (immer freigegeben): Attacken, Schmerzstärke, Kopfbereiche, Begleitsymptome, Akutmedikation/Prophylaxe/Hilfen sowie Wetter & Luftdruck. Folgende persönliche Bereiche kannst du gezielt verwehren:",
+                  "Default (always shared): attacks, pain intensity, head regions, accompanying symptoms, acute medication/prophylaxis/aids as well as weather & air pressure. You can specifically withhold the following personal areas:"
+                )}
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -479,17 +558,17 @@ export function SettingsView({
                     />
                     <div className="min-w-0">
                       <div className="font-semibold flex items-center gap-1.5">
-                        <span>{item.label}</span>
+                        <span>{tr(item.label, item.labelEn)}</span>
                         <span
                           className={`text-[10px] font-bold ${
                             checked ? "text-emerald-300" : "text-red-300"
                           }`}
                         >
-                          {checked ? "Erlaubt" : "Gesperrt"}
+                          {checked ? tr("Erlaubt", "Allowed") : tr("Gesperrt", "Blocked")}
                         </span>
                       </div>
                       <div className="text-[10px] text-[var(--text-muted)] leading-snug">
-                        {item.description}
+                        {tr(item.description, item.descriptionEn)}
                       </div>
                     </div>
                   </label>
@@ -502,7 +581,7 @@ export function SettingsView({
             type="submit"
             className="sm:col-span-4 rounded-xl py-2.5 px-4 text-xs font-semibold bg-[var(--brand)] text-slate-950 hover:opacity-95"
           >
-            Neuen Arzt-Link + PIN erzeugen
+            {tr("Neuen Arzt-Link + PIN erzeugen", "Create new doctor link + PIN")}
           </button>
         </form>
 
@@ -510,7 +589,10 @@ export function SettingsView({
         {createdShare && (
           <div className="rounded-xl p-4 bg-emerald-500/15 border border-emerald-500/45 flex flex-col gap-2 text-xs">
             <div className="font-bold text-emerald-300">
-              Freigabe für „{createdShare.label}“ erstellt – PIN bitte jetzt notieren (wird nur einmal angezeigt):
+              {tr(
+                `Freigabe für „${createdShare.label}“ erstellt – PIN bitte jetzt notieren (wird nur einmal angezeigt):`,
+                `Share for “${createdShare.label}” created – please note down the PIN now (shown only once):`
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <code className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-black/25 break-all">
@@ -522,11 +604,11 @@ export function SettingsView({
                 className="rounded-lg px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] inline-flex items-center gap-1"
               >
                 {copiedField === "url" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                Link
+                {tr("Link", "Link")}
               </button>
             </div>
             <div className="flex items-center gap-2">
-              <span>PIN:</span>
+              <span>{tr("PIN:", "PIN:")}</span>
               <code className="px-3 py-1 rounded-lg bg-black/25 text-base font-bold tracking-widest">
                 {createdShare.pin}
               </code>
@@ -536,7 +618,7 @@ export function SettingsView({
                 className="rounded-lg px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] inline-flex items-center gap-1"
               >
                 {copiedField === "pin" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                PIN kopieren
+                {tr("PIN kopieren", "Copy PIN")}
               </button>
             </div>
           </div>
@@ -565,12 +647,21 @@ export function SettingsView({
                               : "bg-slate-500/20 text-[var(--text-muted)]"
                           }`}
                         >
-                          {s.revokedAt ? "Widerrufen" : expired ? "Abgelaufen" : "Aktiv"}
+                          {s.revokedAt
+                            ? tr("Widerrufen", "Revoked")
+                            : expired
+                              ? tr("Abgelaufen", "Expired")
+                              : tr("Aktiv", "Active")}
                         </span>
                       </div>
                       <div className="text-[var(--text-muted)] mt-0.5">
-                        Gültig bis {formatDateTimeDe(s.expiresAt)} · Zugriffe: {s.accessCount}
-                        {s.lastAccessedAt ? ` (zuletzt ${formatDateTimeDe(s.lastAccessedAt)})` : ""}
+                        {tr("Gültig bis", "Valid until")} {formatDateTimeLoc(s.expiresAt, locale)} · {tr("Zugriffe:", "Accesses:")} {s.accessCount}
+                        {s.lastAccessedAt
+                          ? tr(
+                              ` (zuletzt ${formatDateTimeLoc(s.lastAccessedAt, locale)})`,
+                              ` (last ${formatDateTimeLoc(s.lastAccessedAt, locale)})`
+                            )
+                          : ""}
                       </div>
                     </div>
                     {active && (
@@ -581,7 +672,7 @@ export function SettingsView({
                           className="rounded-lg px-2.5 py-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] inline-flex items-center gap-1"
                         >
                           {copiedField === s.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                          Link
+                          {tr("Link", "Link")}
                         </button>
                         <button
                           type="button"
@@ -589,7 +680,7 @@ export function SettingsView({
                           className="rounded-lg px-2.5 py-1.5 bg-red-500/15 border border-red-500/35 text-red-300 inline-flex items-center gap-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          Widerrufen
+                          {tr("Widerrufen", "Revoke")}
                         </button>
                       </div>
                     )}
@@ -599,7 +690,7 @@ export function SettingsView({
                   {active && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border)]/60">
                       <span className="text-[10px] text-[var(--text-muted)] mr-0.5">
-                        Freigaben (Klick zum Ändern):
+                        {tr("Freigaben (Klick zum Ändern):", "Shares (click to change):")}
                       </span>
                       {DOCTOR_PERMISSION_ITEMS.map((item) => {
                         const allowed = s.permissions?.[item.key] ?? true;
@@ -610,7 +701,7 @@ export function SettingsView({
                             type="button"
                             disabled={busy}
                             onClick={() => handleToggleSharePermission(s, item.key)}
-                            title={item.description}
+                            title={tr(item.description, item.descriptionEn)}
                             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border transition disabled:opacity-50 ${
                               allowed
                                 ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
@@ -618,7 +709,7 @@ export function SettingsView({
                             }`}
                           >
                             {allowed ? "✓ " : "✕ "}
-                            {item.shortLabel}
+                            {tr(item.shortLabel, item.shortLabelEn)}
                           </button>
                         );
                       })}
@@ -640,15 +731,20 @@ export function SettingsView({
       {/* PATIENTENDATEN FÜR ARZT-BERICHT / PDF */}
       <section className="card p-5 flex flex-col gap-3">
         <div>
-          <h3 className="text-sm font-bold">Patientendaten für den Arzt-Bericht (PDF)</h3>
+          <h3 className="text-sm font-bold">
+            {tr("Patientendaten für den Arzt-Bericht (PDF)", "Patient data for the doctor report (PDF)")}
+          </h3>
           <p className="text-xs text-[var(--text-muted)]">
-            Name und optionales Geburtsdatum erscheinen im Kopfbereich des exportierten Arzt-PDFs zur eindeutigen Zuordnung in der Patientenakte.
+            {tr(
+              "Name und optionales Geburtsdatum erscheinen im Kopfbereich des exportierten Arzt-PDFs zur eindeutigen Zuordnung in der Patientenakte.",
+              "Name and optional date of birth appear in the header of the exported doctor PDF for clear assignment in the patient record."
+            )}
           </p>
         </div>
         <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
           <div>
             <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-              Anzeigename / Patientenname
+              {tr("Anzeigename / Patientenname", "Display name / patient name")}
             </label>
             <input
               type="text"
@@ -661,7 +757,7 @@ export function SettingsView({
           </div>
           <div>
             <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-              Geburtsdatum (optional)
+              {tr("Geburtsdatum (optional)", "Date of birth (optional)")}
             </label>
             <input
               type="date"
@@ -674,7 +770,7 @@ export function SettingsView({
             type="submit"
             className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950 hover:opacity-95"
           >
-            Patientendaten speichern
+            {tr("Patientendaten speichern", "Save patient data")}
           </button>
         </form>
         {profileMsg && <p className="text-xs text-emerald-400">{profileMsg}</p>}
@@ -686,11 +782,13 @@ export function SettingsView({
           <div className="flex items-center gap-2">
             <MapPin className="w-5 h-5 text-[var(--brand)]" />
             <div>
-              <h3 className="text-sm font-bold">Standard-Ort (Wetter-Fallback & Zeitstrahl)</h3>
+              <h3 className="text-sm font-bold">
+                {tr("Standard-Ort (Wetter-Fallback & Zeitstrahl)", "Default location (weather fallback & timeline)")}
+              </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Aktuell:{" "}
+                {tr("Aktuell:", "Current:")}{" "}
                 <strong>
-                  {user.defaultLocationName || "Nicht gesetzt"}
+                  {user.defaultLocationName || tr("Nicht gesetzt", "Not set")}
                 </strong>
                 {user.defaultLat != null && user.defaultLon != null
                   ? ` (${user.defaultLat.toFixed(2)}, ${user.defaultLon.toFixed(2)})`
@@ -703,7 +801,7 @@ export function SettingsView({
             onClick={useCurrentGps}
             className="rounded-xl px-3 py-1.5 text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
           >
-            GPS übernehmen
+            {tr("GPS übernehmen", "Use GPS")}
           </button>
         </div>
 
@@ -712,7 +810,10 @@ export function SettingsView({
             type="text"
             value={cityQuery}
             onChange={(e) => setCityQuery(e.target.value)}
-            placeholder="Stadt suchen (z. B. München, Berlin, Hamburg…)"
+            placeholder={tr(
+              "Stadt suchen (z. B. München, Berlin, Hamburg…)",
+              "Search city (e.g. London, Berlin, Hamburg…)"
+            )}
             className="flex-1 rounded-xl px-3 py-2 text-sm bg-[var(--surface-elevated)] border border-[var(--border)]"
           />
           <button
@@ -720,7 +821,7 @@ export function SettingsView({
             className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950 inline-flex items-center gap-1"
           >
             <Search className="w-3.5 h-3.5" />
-            Suchen
+            {tr("Suchen", "Search")}
           </button>
         </form>
 
@@ -744,9 +845,14 @@ export function SettingsView({
       {/* VERLAUF / TAGEBUCH-MODUS (KLASSISCH VS. KALENDER-TAGEBUCH) */}
       <section className="card p-5 flex flex-col gap-3">
         <div>
-          <h3 className="text-sm font-bold">Ansicht für Verlauf / Tagebuch</h3>
+          <h3 className="text-sm font-bold">
+            {tr("Ansicht für Verlauf / Tagebuch", "View for history / diary")}
+          </h3>
           <p className="text-xs text-[var(--text-muted)]">
-            Wähle zwischen der klassischen chronologischen Liste oder einem strukturierten Kopfschmerz-Tagebuch mit Monats-, Wochen- und Tagesübersicht.
+            {tr(
+              "Wähle zwischen der klassischen chronologischen Liste oder einem strukturierten Kopfschmerz-Tagebuch mit Monats-, Wochen- und Tagesübersicht.",
+              "Choose between the classic chronological list or a structured headache diary with monthly, weekly and daily overview."
+            )}
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -762,9 +868,12 @@ export function SettingsView({
           >
             <List className="w-4 h-4 mt-0.5 shrink-0 text-[var(--brand)]" />
             <div className="min-w-0">
-              <div className="text-xs font-bold">Klassisch (Liste)</div>
+              <div className="text-xs font-bold">{tr("Klassisch (Liste)", "Classic (list)")}</div>
               <div className="text-[11px] opacity-80 mt-0.5">
-                Bisherige chronologische Episoden-Liste, unverändert.
+                {tr(
+                  "Bisherige chronologische Episoden-Liste, unverändert.",
+                  "Existing chronological episode list, unchanged."
+                )}
               </div>
             </div>
           </button>
@@ -781,9 +890,14 @@ export function SettingsView({
           >
             <CalendarDays className="w-4 h-4 mt-0.5 shrink-0 text-[var(--brand)]" />
             <div className="min-w-0">
-              <div className="text-xs font-bold">Tagebuch (Stunden-Tag &amp; Wochen-Buch)</div>
+              <div className="text-xs font-bold">
+                {tr("Tagebuch (Stunden-Tag & Wochen-Buch)", "Diary (hour-day & week book)")}
+              </div>
               <div className="text-[11px] opacity-80 mt-0.5">
-                Stunden-Tagesansicht + Wochen-Doppelseite (links Mo–Mi, rechts Do–So) mit intelligentem Doppelklick-Assistenten (inkl. Schädel-Bereiche).
+                {tr(
+                  "Stunden-Tagesansicht + Wochen-Doppelseite (links Mo–Mi, rechts Do–So) mit intelligentem Doppelklick-Assistenten (inkl. Schädel-Bereiche).",
+                  "Hourly day view + weekly double page (Mon–Wed left, Thu–Sun right) with smart double-click assistant (incl. skull regions)."
+                )}
               </div>
             </div>
           </button>
@@ -793,17 +907,69 @@ export function SettingsView({
         )}
       </section>
 
+      {/* BEDIEN-ANSICHT (EINFACH / ERWEITERT / PROFI) */}
+      <section className="card p-5 flex flex-col gap-3">
+        <h3 className="text-sm font-bold">{tr("Bedienung", "Usability")}</h3>
+        <p className="text-xs text-[var(--text-muted)]">
+          {tr(
+            "Einfach führt dich Schritt für Schritt durch die Erfassung. Erweitert und Profi zeigen mehr Details. Die Daten bleiben in allen Ansichten identisch.",
+            "Simple guides you step by step through logging. Advanced and Pro show more detail. The data stays identical across all views."
+          )}
+        </p>
+        <ViewModeSwitch value={viewMode} onChange={onViewModeChange} variant="full" className="self-start" />
+
+        <button
+          type="button"
+          onClick={() => handleTogglePrefillTags(!prefillTags)}
+          aria-pressed={prefillTags}
+          className={`mt-1 flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left border transition ${
+            prefillTags
+              ? "bg-[var(--brand-soft)] border-[var(--brand)]"
+              : "bg-[var(--surface-elevated)] border-[var(--border)]"
+          }`}
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-bold">
+              {tr(
+                "Häufige & zuletzt genutzte Tags vorauswählen",
+                "Pre-select frequent & recent tags"
+              )}
+            </span>
+            <span className="block text-[11px] opacity-80 mt-0.5">
+              {tr(
+                "Im Assistenten sind die häufigsten und zuletzt gewählten Einträge bereits markiert – du kannst sie jederzeit abwählen.",
+                "In the wizard, the most frequent and most recently chosen entries are already ticked – you can untick them anytime."
+              )}
+            </span>
+          </span>
+          <span
+            className={`shrink-0 w-10 h-6 rounded-full relative transition ${
+              prefillTags ? "bg-[var(--brand)]" : "bg-[var(--border)]"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
+                prefillTags ? "left-[1.125rem]" : "left-0.5"
+              }`}
+            />
+          </span>
+        </button>
+      </section>
+
       {/* ERSCHEINUNGSBILD (3-STATE COLOR SCHEME) */}
       <section className="card p-5 flex flex-col gap-3">
-        <h3 className="text-sm font-bold">Erscheinungsbild</h3>
+        <h3 className="text-sm font-bold">{tr("Erscheinungsbild", "Appearance")}</h3>
         <p className="text-xs text-[var(--text-muted)]">
-          Der dunkle Modus ist besonders augenschonend bei akuten Kopfschmerzen oder Lichtempfindlichkeit.
+          {tr(
+            "Der dunkle Modus ist besonders augenschonend bei akuten Kopfschmerzen oder Lichtempfindlichkeit.",
+            "Dark mode is especially easy on the eyes during acute headaches or light sensitivity."
+          )}
         </p>
         <div className="grid grid-cols-3 gap-2">
           {[
-            { id: "system" as const, label: "System", icon: <Monitor className="w-4 h-4" /> },
-            { id: "dark" as const, label: "Dunkel", icon: <Moon className="w-4 h-4" /> },
-            { id: "light" as const, label: "Hell", icon: <Sun className="w-4 h-4" /> },
+            { id: "system" as const, label: tr("System", "System"), icon: <Monitor className="w-4 h-4" /> },
+            { id: "dark" as const, label: tr("Dunkel", "Dark"), icon: <Moon className="w-4 h-4" /> },
+            { id: "light" as const, label: tr("Hell", "Light"), icon: <Sun className="w-4 h-4" /> },
           ].map((opt) => (
             <button
               key={opt.id}
@@ -825,9 +991,17 @@ export function SettingsView({
 
       {/* TAGS VERWALTEN */}
       <section className="card p-5 flex flex-col gap-3">
-        <h3 className="text-sm font-bold">Gespeicherte Medikamente, Hilfen, Ernährung & Auslöser</h3>
+        <h3 className="text-sm font-bold">
+          {tr(
+            "Gespeicherte Medikamente, Hilfen, Ernährung & Auslöser",
+            "Saved medications, aids, nutrition & triggers"
+          )}
+        </h3>
         <p className="text-xs text-[var(--text-muted)]">
-          Klicke auf einen Eintrag, um ihn auszublenden (archivieren) oder wieder einzublenden.
+          {tr(
+            "Klicke auf einen Eintrag, um ihn auszublenden (archivieren) oder wieder einzublenden.",
+            "Click an entry to hide (archive) it or show it again."
+          )}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {tags.map((t) => (
@@ -841,7 +1015,7 @@ export function SettingsView({
                   : "bg-[var(--surface-elevated)] border-[var(--border)] hover:border-amber-400/60"
               }`}
             >
-              {t.name} ({t.usageCount}×)
+              {translateTagNameLoc(t.name, locale)} ({t.usageCount}×)
             </button>
           ))}
         </div>
@@ -851,7 +1025,7 @@ export function SettingsView({
       <section className="card p-5 flex flex-col gap-3">
         <h3 className="text-sm font-bold flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-[var(--brand)]" />
-          Passwort ändern
+          {tr("Passwort ändern", "Change password")}
         </h3>
         <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input
@@ -859,7 +1033,7 @@ export function SettingsView({
             required
             value={curPw}
             onChange={(e) => setCurPw(e.target.value)}
-            placeholder="Aktuelles Passwort"
+            placeholder={tr("Aktuelles Passwort", "Current password")}
             className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
           />
           <input
@@ -868,14 +1042,14 @@ export function SettingsView({
             minLength={8}
             value={nextPw}
             onChange={(e) => setNextPw(e.target.value)}
-            placeholder="Neues Passwort (mind. 8 Zeichen)"
+            placeholder={tr("Neues Passwort (mind. 8 Zeichen)", "New password (min. 8 characters)")}
             className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
           />
           <button
             type="submit"
             className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
           >
-            Passwort speichern
+            {tr("Passwort speichern", "Save password")}
           </button>
         </form>
         {pwMsg && <p className="text-xs text-[var(--brand)]">{pwMsg}</p>}
@@ -887,9 +1061,12 @@ export function SettingsView({
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-[var(--brand)]" />
             <div>
-              <h3 className="text-sm font-bold">Patienten-Konten (Admin)</h3>
+              <h3 className="text-sm font-bold">{tr("Patienten-Konten (Admin)", "Patient accounts (admin)")}</h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Weitere Konten (z. B. für Familienmitglieder) anlegen – jeder hat sein eigenes geschütztes Tagebuch.
+                {tr(
+                  "Weitere Konten (z. B. für Familienmitglieder) anlegen – jeder hat sein eigenes geschütztes Tagebuch.",
+                  "Create additional accounts (e.g. for family members) – each has its own protected diary."
+                )}
               </p>
             </div>
           </div>
@@ -900,7 +1077,7 @@ export function SettingsView({
               required
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
-              placeholder="Benutzername"
+              placeholder={tr("Benutzername", "Username")}
               className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
             />
             <input
@@ -908,7 +1085,7 @@ export function SettingsView({
               required
               value={newDisplayName}
               onChange={(e) => setNewDisplayName(e.target.value)}
-              placeholder="Anzeigename"
+              placeholder={tr("Anzeigename", "Display name")}
               className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
             />
             <input
@@ -917,14 +1094,14 @@ export function SettingsView({
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Passwort (mind. 8)"
+              placeholder={tr("Passwort (mind. 8)", "Password (min. 8)")}
               className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)]"
             />
             <button
               type="submit"
               className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950"
             >
-              Konto anlegen
+              {tr("Konto anlegen", "Create account")}
             </button>
           </form>
           {userMsg && <p className="text-xs text-emerald-400">{userMsg}</p>}

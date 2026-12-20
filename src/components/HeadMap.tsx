@@ -4,19 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import { Trash2, Check } from "lucide-react";
 import {
   getPainLevelInfo,
-  HEAD_REGION_MAP,
   WHOLE_HEAD_REGIONS,
   type HeadRegionId,
 } from "@/lib/constants";
+import {
+  getHeadRegionLabelLoc,
+  getPainLevelInfoLoc,
+  useI18n,
+} from "@/lib/i18n";
 
 interface HeadMapProps {
-  /** Individuelle Schmerzstärke (1-10) je angeklicktem Kopfbereich */
+  /** Individual pain level (1-10) per clicked head area */
   regionLevels?: Record<string, number>;
   onChangeRegionLevels?: (next: Record<string, number>) => void;
-  /** Standard-Level beim erstmaligen Anklicken eines neuen Bereichs */
+  /** Default level when a new area is clicked for the first time */
   defaultLevel?: number;
   readOnly?: boolean;
-  /** Aggregierte Häufigkeits-Heatmap (für Gesamt-Auswertung) */
+  /** Aggregated frequency heatmap (for overall evaluation) */
   heatmapCounts?: Record<string, number>;
   compact?: boolean;
 }
@@ -50,6 +54,7 @@ export function HeadMap({
   heatmapCounts,
   compact = false,
 }: HeadMapProps) {
+  const { tr, locale } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -63,7 +68,7 @@ export function HeadMap({
     ? Math.max(1, ...Object.values(heatmapCounts))
     : 1;
 
-  // Schließen bei Klick außerhalb oder Escape
+  // Close on outside click or Escape
   useEffect(() => {
     if (!activePopover) return;
     function onKey(e: KeyboardEvent) {
@@ -74,7 +79,7 @@ export function HeadMap({
       if (popoverRef.current && target && popoverRef.current.contains(target)) {
         return;
       }
-      // Wenn auf einen SVG-Bereich geklickt wird, übernimmt dessen onClick das Umpositionieren
+      // When an SVG area is clicked, its onClick handles repositioning
       if (
         target instanceof Element &&
         target.closest("[data-head-zone='true']")
@@ -98,7 +103,7 @@ export function HeadMap({
   ) {
     if (readOnly || !onChangeRegionLevels) return;
 
-    // Falls Bereich noch nicht aktiv: mit aktuellem Standard-Level aktivieren
+    // If the area is not active yet: activate with the current default level
     if (regionLevels[id] === undefined) {
       const initialLvl = Math.max(1, Math.min(10, Math.round(defaultLevel || 5)));
       onChangeRegionLevels({
@@ -154,7 +159,7 @@ export function HeadMap({
   function getEffectiveLevel(id: HeadRegionId): number | undefined {
     const direct = regionLevels[id];
     if (direct !== undefined) return direct;
-    // Abwärtskompatibilität für ältere Einträge mit allgemeinem "occiput"
+    // Backwards compatibility for older entries with generic "occiput"
     if (
       (id === "occiput_left" || id === "occiput_right" || id === "occiput_base") &&
       regionLevels.occiput !== undefined
@@ -228,14 +233,14 @@ export function HeadMap({
   }
 
   function ZoneProps(id: HeadRegionId) {
-    const label = HEAD_REGION_MAP[id]?.label ?? id;
+    const label = getHeadRegionLabelLoc(id, locale);
     const lvl = getEffectiveLevel(id);
     const count = heatmapCounts ? getEffectiveHeatCount(id) : undefined;
     const ariaLabel =
       count !== undefined
-        ? `${label}: ${count}x`
+        ? tr(`${label}: ${count}x`, `${label}: ${count}×`)
         : lvl !== undefined
-        ? `${label}: Level ${lvl} von 10`
+        ? tr(`${label}: Level ${lvl} von 10`, `${label}: level ${lvl} of 10`)
         : label;
 
     return {
@@ -329,15 +334,18 @@ export function HeadMap({
   const popoverLevel = activePopover
     ? getEffectiveLevel(activePopover.regionId) ?? 0
     : defaultLevel;
-  const popoverInfo = getPainLevelInfo(popoverLevel);
+  const popoverInfo = getPainLevelInfoLoc(popoverLevel, locale);
 
   return (
     <div ref={containerRef} className="relative flex flex-col gap-2.5">
-      {/* Eindeutige anatomische Orientierung (Arzt-/Gegenüber-Sicht) */}
+      {/* Clear anatomical orientation (physician's / opposite-person view) */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[var(--text-muted)] px-0.5">
         <span>
-          Blick von außen · <strong className="text-[var(--text)]">R</strong> = deine rechte,{" "}
-          <strong className="text-[var(--text)]">L</strong> = deine linke Seite
+          {tr("Blick von außen", "View from outside")} ·{" "}
+          <strong className="text-[var(--text)]">R</strong>{" "}
+          {tr("= deine rechte,", "= your right,")}{" "}
+          <strong className="text-[var(--text)]">L</strong>{" "}
+          {tr("= deine linke Seite", "= your left side")}
         </span>
         {!readOnly && !heatmapCounts && onChangeRegionLevels && (
           <button
@@ -345,7 +353,7 @@ export function HeadMap({
             onClick={applyWholeHead}
             className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] text-[var(--text)] transition"
           >
-            Ganzer Kopf (diffus)
+            {tr("Ganzer Kopf (diffus)", "Whole head (diffuse)")}
           </button>
         )}
       </div>
@@ -353,17 +361,17 @@ export function HeadMap({
       <div
         className={`grid grid-cols-2 ${compact ? "gap-1.5 sm:gap-2" : "gap-2 sm:gap-4"} items-start justify-items-center w-full`}
       >
-        {/* VORDERANSICHT */}
+        {/* FRONT VIEW */}
         <div className="flex flex-col items-center w-full min-w-0 max-w-[185px]">
           <span className="text-[11px] sm:text-xs font-medium text-[var(--text-muted)] mb-1 text-center">
-            Vorne (Gegenüber)
+            {tr("Vorne (Gegenüber)", "Front (facing you)")}
           </span>
           <svg
             viewBox="0 0 200 245"
             className="w-full h-auto select-none"
-            aria-label="Kopf Vorderansicht"
+            aria-label={tr("Kopf Vorderansicht", "Head – front view")}
           >
-            {/* Basis-Kopf-Silhouette & Hals */}
+            {/* Base head silhouette & neck */}
             <path
               d="M72 192 L72 230 Q100 238 128 230 L128 192"
               fill="var(--surface-elevated)"
@@ -377,7 +385,7 @@ export function HeadMap({
               stroke="var(--border)"
               strokeWidth="2"
             />
-            {/* Ohren */}
+            {/* Ears */}
             <path
               d="M42 100 C32 100 31 130 43 134"
               fill="var(--surface)"
@@ -391,39 +399,39 @@ export function HeadMap({
               strokeWidth="1.8"
             />
 
-            {/* Scheitel / Oben */}
+            {/* Crown / Top */}
             <path
               d="M64 46 C76 26 124 26 136 46 C122 52 78 52 64 46 Z"
               {...ZoneProps("crown")}
             >
-              <title>Scheitel / Oben</title>
+              <title>{tr("Scheitel / Oben", "Crown / Top")}</title>
             </path>
 
-            {/* Stirn */}
+            {/* Forehead */}
             <path
               d="M62 52 C78 56 122 56 138 52 L140 84 C122 89 78 89 60 84 Z"
               {...ZoneProps("forehead")}
             >
-              <title>Stirn</title>
+              <title>{tr("Stirn", "Forehead")}</title>
             </path>
 
-            {/* Schläfe links */}
+            {/* Left temple */}
             <path
               d="M142 62 C154 74 157 98 154 118 L138 114 L140 84 Z"
               {...ZoneProps("temple_left")}
             >
-              <title>Schläfe links</title>
+              <title>{tr("Schläfe links", "Left temple")}</title>
             </path>
 
-            {/* Schläfe rechts */}
+            {/* Right temple */}
             <path
               d="M58 62 C46 74 43 98 46 118 L62 114 L60 84 Z"
               {...ZoneProps("temple_right")}
             >
-              <title>Schläfe rechts</title>
+              <title>{tr("Schläfe rechts", "Right temple")}</title>
             </path>
 
-            {/* Hinter rechtem Auge */}
+            {/* Behind right eye */}
             <ellipse
               cx="77"
               cy="106"
@@ -431,10 +439,10 @@ export function HeadMap({
               ry="13"
               {...ZoneProps("eye_right")}
             >
-              <title>Hinter rechtem Auge</title>
+              <title>{tr("Hinter rechtem Auge", "Behind right eye")}</title>
             </ellipse>
 
-            {/* Hinter linkem Auge */}
+            {/* Behind left eye */}
             <ellipse
               cx="123"
               cy="106"
@@ -442,26 +450,26 @@ export function HeadMap({
               ry="13"
               {...ZoneProps("eye_left")}
             >
-              <title>Hinter linkem Auge</title>
+              <title>{tr("Hinter linkem Auge", "Behind left eye")}</title>
             </ellipse>
 
-            {/* Mittelgesicht / Wange / Stirn-Nasen-Bereich */}
+            {/* Midface / cheek / forehead-nose area */}
             <path
               d="M62 126 L92 120 L100 112 L108 120 L138 126 L133 152 Q100 159 67 152 Z"
               {...ZoneProps("sinus")}
             >
-              <title>Mittelgesicht / Wange</title>
+              <title>{tr("Mittelgesicht / Wange", "Midface / Cheek")}</title>
             </path>
 
-            {/* Kiefer */}
+            {/* Jaw */}
             <path
               d="M66 158 Q100 166 134 158 C128 184 116 196 100 198 C84 196 72 184 66 158 Z"
               {...ZoneProps("jaw")}
             >
-              <title>Kiefer</title>
+              <title>{tr("Kiefer", "Jaw")}</title>
             </path>
 
-            {/* Ziffern-Badges direkt auf den aktiven Kopfbereichen */}
+            {/* Numeric badges directly on the active head areas */}
             {renderBadges(FRONT_BADGE_POS)}
 
             <text
@@ -487,24 +495,24 @@ export function HeadMap({
           </svg>
         </div>
 
-        {/* RÜCKANSICHT */}
+        {/* BACK VIEW */}
         <div className="flex flex-col items-center w-full min-w-0 max-w-[185px]">
           <span className="text-[11px] sm:text-xs font-medium text-[var(--text-muted)] mb-1 text-center">
-            Hinten &amp; Nacken
+            {tr("Hinten & Nacken", "Back & neck")}
           </span>
           <svg
             viewBox="0 0 200 245"
             className="w-full h-auto select-none"
-            aria-label="Kopf Rückansicht"
+            aria-label={tr("Kopf Rückansicht", "Head – back view")}
           >
-            {/* Basis-Kopf Rückseite */}
+            {/* Base head back */}
             <path
               d="M44 102 C44 46 68 20 100 20 C132 20 156 46 156 102 C156 146 140 172 128 182 L134 232 Q100 240 66 232 L72 182 C60 172 44 146 44 102 Z"
               fill="var(--surface)"
               stroke="var(--border)"
               strokeWidth="2"
             />
-            {/* Ohren */}
+            {/* Ears */}
             <path
               d="M44 98 C35 98 34 126 45 130"
               fill="var(--surface)"
@@ -518,47 +526,47 @@ export function HeadMap({
               strokeWidth="1.8"
             />
 
-            {/* Scheitel / Oben */}
+            {/* Crown / Top */}
             <path
               d="M60 54 C74 26 126 26 140 54 C124 66 76 66 60 54 Z"
               {...ZoneProps("crown")}
             >
-              <title>Scheitel / Oben</title>
+              <title>{tr("Scheitel / Oben", "Crown / Top")}</title>
             </path>
 
-            {/* Hinterkopf links (oben links in Rückansicht) */}
+            {/* Back of head left (top left in back view) */}
             <path
               d="M52 70 Q75 75 98 75 L98 128 Q75 126 54 134 C49 114 49 90 52 70 Z"
               {...ZoneProps("occiput_left")}
             >
-              <title>Hinterkopf links</title>
+              <title>{tr("Hinterkopf links", "Back of head (left)")}</title>
             </path>
 
-            {/* Hinterkopf rechts (oben rechts in Rückansicht) */}
+            {/* Back of head right (top right in back view) */}
             <path
               d="M102 75 Q125 75 148 70 C151 90 151 114 146 134 Q125 126 102 128 Z"
               {...ZoneProps("occiput_right")}
             >
-              <title>Hinterkopf rechts</title>
+              <title>{tr("Hinterkopf rechts", "Back of head (right)")}</title>
             </path>
 
-            {/* Hinterkopf-Bogen / Schädelbasis (Bogen von links nach rechts am Übergang zum Hals) */}
+            {/* Occipital arch / skull base (arch from left to right at the transition to the neck) */}
             <path
               d="M56 138 Q100 128 144 138 C142 152 136 163 128 169 Q100 178 72 169 C64 163 58 152 56 138 Z"
               {...ZoneProps("occiput_base")}
             >
-              <title>Hinterkopf-Bogen / Schädelbasis</title>
+              <title>{tr("Hinterkopf-Bogen / Schädelbasis", "Occipital arch / Skull base")}</title>
             </path>
 
-            {/* Nacken */}
+            {/* Neck */}
             <path
               d="M74 176 Q100 184 126 176 L132 226 Q100 234 68 226 Z"
               {...ZoneProps("neck")}
             >
-              <title>Nacken</title>
+              <title>{tr("Nacken", "Neck")}</title>
             </path>
 
-            {/* Ziffern-Badges direkt auf den aktiven Kopfbereichen */}
+            {/* Numeric badges directly on the active head areas */}
             {renderBadges(BACK_BADGE_POS)}
 
             <text
@@ -585,7 +593,7 @@ export function HeadMap({
         </div>
       </div>
 
-      {/* SCHWEBENDER POPUP-SLIDER DIREKT AN DER ANGEKLICKTEN STELLE */}
+      {/* FLOATING POPUP SLIDER DIRECTLY AT THE CLICKED SPOT */}
       {!readOnly && activePopover && (
         <div
           ref={popoverRef}
@@ -605,17 +613,16 @@ export function HeadMap({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <span className="text-xs font-bold block truncate">
-                {HEAD_REGION_MAP[activePopover.regionId]?.label ??
-                  activePopover.regionId}
+                {getHeadRegionLabelLoc(activePopover.regionId, locale)}
               </span>
               {activePopover.regionId.endsWith("_right") && (
                 <span className="text-[10px] text-[var(--brand)] font-medium block">
-                  R = deine rechte Körperseite
+                  {tr("R = deine rechte Körperseite", "R = your right side")}
                 </span>
               )}
               {activePopover.regionId.endsWith("_left") && (
                 <span className="text-[10px] text-[var(--brand)] font-medium block">
-                  L = deine linke Körperseite
+                  {tr("L = deine linke Körperseite", "L = your left side")}
                 </span>
               )}
             </div>
@@ -644,9 +651,10 @@ export function HeadMap({
             onChange={(e) =>
               setZoneLevel(activePopover.regionId, Number(e.target.value))
             }
-            aria-label={`Schmerzstärke für ${
-              HEAD_REGION_MAP[activePopover.regionId]?.label
-            }`}
+            aria-label={tr(
+              `Schmerzstärke für ${getHeadRegionLabelLoc(activePopover.regionId, locale)}`,
+              `Pain intensity for ${getHeadRegionLabelLoc(activePopover.regionId, locale)}`
+            )}
             className="pain-slider"
             style={
               {
@@ -687,7 +695,7 @@ export function HeadMap({
               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-red-400 hover:bg-red-500/15 transition"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              Entfernen
+              {tr("Entfernen", "Remove")}
             </button>
             <button
               type="button"
@@ -695,45 +703,48 @@ export function HeadMap({
               className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-semibold bg-[var(--brand)] text-slate-950"
             >
               <Check className="w-3.5 h-3.5" />
-              Fertig
+              {tr("Fertig", "Done")}
             </button>
           </div>
         </div>
       )}
 
-      {/* Mini-Legende für die Häufigkeits-Heatmap */}
+      {/* Mini legend for the frequency heatmap */}
       {heatmapCounts && (
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
           <span>
-            <strong className="text-[var(--text)]">N×</strong> = Anzahl Episoden
+            <strong className="text-[var(--text)]">N×</strong>{" "}
+            {tr("= Anzahl Episoden", "= number of episodes")}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-yellow-500 inline-block" />
-            selten
+            {tr("selten", "rare")}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
-            mittel
+            {tr("mittel", "medium")}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
-            am häufigsten
+            {tr("am häufigsten", "most frequent")}
           </span>
         </div>
       )}
 
-      {/* Ausgewählte Bereiche als farbcodierte Chips mit Ziffern */}
+      {/* Selected areas as colour-coded chips with numbers */}
       {!heatmapCounts && (
         <div className="flex flex-wrap gap-1.5 justify-center min-h-[28px]">
           {activeEntries.length === 0 ? (
             <span className="text-xs text-[var(--text-muted)] text-center">
               {readOnly
-                ? "Keine Bereiche markiert"
-                : "Tippe auf einen Kopfbereich – direkt dort öffnet sich der Level-Slider"}
+                ? tr("Keine Bereiche markiert", "No areas marked")
+                : tr(
+                    "Tippe auf einen Kopfbereich – direkt dort öffnet sich der Level-Slider",
+                    "Tap a head area – the level slider opens right there"
+                  )}
             </span>
           ) : (
             activeEntries.map(([id, lvl]) => {
-              const meta = HEAD_REGION_MAP[id];
               const info = getPainLevelInfo(lvl);
               return (
                 <div
@@ -753,7 +764,7 @@ export function HeadMap({
                     }
                     className="inline-flex items-center gap-1.5"
                   >
-                    <span>{meta?.label ?? id}</span>
+                    <span>{getHeadRegionLabelLoc(id, locale)}</span>
                     <span
                       className="rounded-full px-1.5 py-0.2 text-[10px] font-bold text-slate-950"
                       style={{ backgroundColor: info.color }}
@@ -765,7 +776,10 @@ export function HeadMap({
                     <button
                       type="button"
                       onClick={() => removeZone(id as HeadRegionId)}
-                      aria-label={`${meta?.label ?? id} entfernen`}
+                      aria-label={tr(
+                        `${getHeadRegionLabelLoc(id, locale)} entfernen`,
+                        `Remove ${getHeadRegionLabelLoc(id, locale)}`
+                      )}
                       className="ml-0.5 opacity-70 hover:opacity-100 px-1"
                     >
                       ×

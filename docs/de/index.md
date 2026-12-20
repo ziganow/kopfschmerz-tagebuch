@@ -40,7 +40,7 @@ Starte und beende Episoden mit einem Tipp. Wetter, Luftdruck (MSLP), GPS und Hö
 :link: diary
 :link-type: doc
 
-Wechsle zwischen klassischer Liste und dem ruhigen Tagebuch-Modus: 30-Minuten-Tageskalender, Wochen-Buch (Mo–Mi | Do–So), DMKG-Monatskalender und Jahresüberblick — inklusive 3-Schritt-Assistent per Doppelklick.
+Wechsle zwischen klassischer Liste und dem ruhigen Tagebuch-Modus: 30-Minuten-Tageskalender, Wochen-Buch (Mo–Mi | Do–So), DMKG-Monatskalender und Jahresüberblick — inklusive geführtem Eintrag-Assistenten per Doppelklick.
 :::
 
 :::{grid-item-card} 💉 Langzeit-Prophylaxe & Cannabis/CBD
@@ -54,7 +54,7 @@ Verwalte Anti-Migräne-Spritzen (Aimovig 70/140 mg, Ajovy, Emgality), Botox oder
 :link: analytics
 :link-type: doc
 
-Interaktiver Zoom-Zeitstrahl, Kopf-Heatmap, **2D-Matrix Schmerzbereiche × Einflüsse**, 7 Wetter-Basisraten (Risiko-Faktor ×), 3-Spuren-Muster-Heatmap, 24h-Zirkadianuhr, Höhenprofil und OpenStreetMap-Geo-Heatmap.
+Interaktiver Zoom-Zeitstrahl, Kopf-Heatmap, **2D-Matrix Schmerzbereiche × Einflüsse**, 7 Wetter-Basisraten (Risiko-Faktor ×) inkl. Wetter-Vorlauf (1–3 Tage) & Trefferquote, 3-Spuren-Muster-Heatmap, 24h-Zirkadianuhr, Höhenprofil und OpenStreetMap-Geo-Heatmap.
 :::
 
 :::{grid-item-card} 🧠 KI-Neurologie-Agent, Arzt-Portal & A4-PDF

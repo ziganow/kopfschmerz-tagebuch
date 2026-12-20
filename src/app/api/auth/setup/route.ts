@@ -7,47 +7,108 @@ import { users } from "@/db/schema";
 import { hashSecret, setPatientSessionCookie } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { searchLocations } from "@/lib/weather";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate, type Locale } from "@/lib/i18n/types";
 
-const setupSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(2, "Benutzername / E-Mail: mindestens 2 Zeichen erforderlich.")
-    .max(120, "Benutzername / E-Mail: maximal 120 Zeichen.")
-    .regex(
-      /^[a-zA-Z0-9._@+-]+$/,
-      "Benutzername / E-Mail: nur Buchstaben, Zahlen sowie @ . _ + - erlaubt (keine Leerzeichen)."
-    ),
-  displayName: z
-    .string()
-    .trim()
-    .min(2, "Anzeigename: mindestens 2 Zeichen erforderlich.")
-    .max(80, "Anzeigename: maximal 80 Zeichen."),
-  password: z
-    .string()
-    .min(8, "Passwort: mindestens 8 Zeichen erforderlich.")
-    .max(128, "Passwort: maximal 128 Zeichen."),
-  defaultLocationName: z.string().trim().max(120).optional(),
-  defaultLat: z.number().min(-90).max(90).optional(),
-  defaultLon: z.number().min(-180).max(180).optional(),
-});
+function makeSetupSchema(locale: Locale) {
+  return z.object({
+    username: z
+      .string()
+      .trim()
+      .min(
+        2,
+        translate(
+          locale,
+          "Benutzername / E-Mail: mindestens 2 Zeichen erforderlich.",
+          "Username / email: at least 2 characters required."
+        )
+      )
+      .max(
+        120,
+        translate(
+          locale,
+          "Benutzername / E-Mail: maximal 120 Zeichen.",
+          "Username / email: maximum 120 characters."
+        )
+      )
+      .regex(
+        /^[a-zA-Z0-9._@+-]+$/,
+        translate(
+          locale,
+          "Benutzername / E-Mail: nur Buchstaben, Zahlen sowie @ . _ + - erlaubt (keine Leerzeichen).",
+          "Username / email: only letters, numbers and @ . _ + - allowed (no spaces)."
+        )
+      ),
+    displayName: z
+      .string()
+      .trim()
+      .min(
+        2,
+        translate(
+          locale,
+          "Anzeigename: mindestens 2 Zeichen erforderlich.",
+          "Display name: at least 2 characters required."
+        )
+      )
+      .max(
+        80,
+        translate(
+          locale,
+          "Anzeigename: maximal 80 Zeichen.",
+          "Display name: maximum 80 characters."
+        )
+      ),
+    password: z
+      .string()
+      .min(
+        8,
+        translate(
+          locale,
+          "Passwort: mindestens 8 Zeichen erforderlich.",
+          "Password: at least 8 characters required."
+        )
+      )
+      .max(
+        128,
+        translate(
+          locale,
+          "Passwort: maximal 128 Zeichen.",
+          "Password: maximum 128 characters."
+        )
+      ),
+    defaultLocationName: z.string().trim().max(120).optional(),
+    defaultLat: z.number().min(-90).max(90).optional(),
+    defaultLon: z.number().min(-180).max(180).optional(),
+  });
+}
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const db = await getDb();
   const [row] = await db.select({ value: count() }).from(users);
   const total = Number(row?.value ?? 0);
   if (total > 0) {
     return NextResponse.json(
-      { error: "Die App wurde bereits eingerichtet." },
+      {
+        error: translate(
+          locale,
+          "Die App wurde bereits eingerichtet.",
+          "The app has already been set up."
+        ),
+      },
       { status: 403 }
     );
   }
 
   const body = await req.json().catch(() => null);
-  const parsed = setupSchema.safeParse(body);
+  const parsed = makeSetupSchema(locale).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -62,7 +123,7 @@ export async function POST(req: Request) {
 
   // Falls nur ein Ortsname (z.B. "Nürnberg") eingegeben wurde, automatisch per Open-Meteo auflösen
   if (defaultLocationName && (defaultLat == null || defaultLon == null)) {
-    const matches = await searchLocations(defaultLocationName);
+    const matches = await searchLocations(defaultLocationName, locale);
     if (matches.length > 0) {
       defaultLat = matches[0].latitude;
       defaultLon = matches[0].longitude;

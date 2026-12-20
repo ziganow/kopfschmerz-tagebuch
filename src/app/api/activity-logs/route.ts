@@ -3,6 +3,8 @@ import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { activityLogs } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 function csvEscape(value: unknown): string {
   const str = value == null ? "" : String(value);
@@ -13,9 +15,13 @@ function csvEscape(value: unknown): string {
 }
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
@@ -66,19 +72,20 @@ export async function GET(req: Request) {
 
   if (format === "csv") {
     const header = [
-      "Zeitstempel",
-      "Akteur-Typ",
-      "Akteur",
-      "Aktion",
-      "Stufe",
-      "Zusammenfassung",
-      "IP-Adresse",
+      translate(locale, "Zeitstempel", "Timestamp"),
+      translate(locale, "Akteur-Typ", "Actor Type"),
+      translate(locale, "Akteur", "Actor"),
+      translate(locale, "Aktion", "Action"),
+      translate(locale, "Stufe", "Level"),
+      translate(locale, "Zusammenfassung", "Summary"),
+      translate(locale, "IP-Adresse", "IP Address"),
       "User-Agent",
-      "Details",
+      translate(locale, "Details", "Details"),
     ].join(";");
     const tz = process.env.TZ || "Europe/Berlin";
+    const dateLocale = locale === "en" ? "en-GB" : "de-DE";
     const lines = filtered.map((r) => {
-      const localTs = new Date(r.createdAt).toLocaleString("de-DE", {
+      const localTs = new Date(r.createdAt).toLocaleString(dateLocale, {
         timeZone: tz,
         day: "2-digit",
         month: "2-digit",
@@ -101,11 +108,13 @@ export async function GET(req: Request) {
     });
     const csvContent = "\uFEFF" + [header, ...lines].join("\n");
     const dateSlug = new Date().toISOString().slice(0, 10);
+    const filePrefix =
+      locale === "en" ? "headache-activity-log" : "kopfschmerz-aktivitaetslog";
     return new NextResponse(csvContent, {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="kopfschmerz-aktivitaetslog-${dateSlug}.csv"`,
+        "Content-Disposition": `attachment; filename="${filePrefix}-${dateSlug}.csv"`,
         "Cache-Control": "no-store",
       },
     });

@@ -5,6 +5,8 @@ import { getDb } from "@/db";
 import { contextEvents } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const patchEventSchema = z.object({
   occurredAt: z.string().datetime().optional(),
@@ -16,9 +18,13 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const db = await getDb();
@@ -28,13 +34,19 @@ export async function PATCH(
     .where(and(eq(contextEvents.id, id), eq(contextEvents.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Eintrag nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Eintrag nicht gefunden.", "Entry not found.") },
+      { status: 404 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = patchEventSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Ungültige Eingaben" }, { status: 400 });
+    return NextResponse.json(
+      { error: translate(locale, "Ungültige Eingaben", "Invalid input") },
+      { status: 400 }
+    );
   }
 
   const updates: Partial<typeof contextEvents.$inferInsert> = {};
@@ -57,9 +69,13 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const db = await getDb();
@@ -69,7 +85,10 @@ export async function DELETE(
     .where(and(eq(contextEvents.id, id), eq(contextEvents.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Eintrag nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Eintrag nicht gefunden.", "Entry not found.") },
+      { status: 404 }
+    );
   }
   await db.delete(contextEvents).where(eq(contextEvents.id, id));
   await logActivity({

@@ -6,8 +6,11 @@ import {
   applyDoctorSharePermissions,
   parseDoctorPermissions,
 } from "@/lib/doctor-permissions";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const { searchParams } = new URL(req.url);
   const shareToken = searchParams.get("shareToken") ?? undefined;
 
@@ -19,7 +22,13 @@ export async function GET(req: Request) {
     doctorCtx = await getActiveDoctorShare(shareToken);
     if (!doctorCtx) {
       return NextResponse.json(
-        { error: "Arzt-Sitzung ungültig oder abgelaufen." },
+        {
+          error: translate(
+            locale,
+            "Arzt-Sitzung ungültig oder abgelaufen.",
+            "Doctor session invalid or expired."
+          ),
+        },
         { status: 401 }
       );
     }
@@ -28,7 +37,10 @@ export async function GET(req: Request) {
   } else {
     const user = await getCurrentUser();
     if (!user) {
-      return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+      return NextResponse.json(
+        { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+        { status: 401 }
+      );
     }
     targetUserId = user.id;
   }
@@ -69,6 +81,7 @@ export async function GET(req: Request) {
     fromIso: fromDate.toISOString(),
     toIso: toDate.toISOString(),
     headacheTypeFilter,
+    locale,
   });
 
   if (doctorCtx) {

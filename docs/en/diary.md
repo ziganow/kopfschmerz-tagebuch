@@ -56,20 +56,22 @@ Displays all 12 calendar months side by side with color-coded pain dots plus a f
 
 ---
 
-## 3. Smart 3-Step Progressive Entry Dialog (Double-Click)
+## 3. Guided Entry Assistant (Double-Click)
 
-Double-clicking any free 30-minute slot in Day, Week, or Month view (on iPhone: single tap → **“+ Log”**) opens the calm **3-Step Progressive Assistant**:
+Double-clicking any free 30-minute slot in Day, Week, or Month view (on iPhone: single tap → **“+ Log”**) opens the same guided flow as in **Simple mode** of the “Now” view:
 
-1. **Step 1 — Type, Time & Intensity:**
-   Pick the headache type (Headache, Migraine, Migraine + Aura, Cluster), start/end time (pre-filled from the 30-minute slot you clicked), and overall NRS score.
-2. **Step 2 — Where on the Head?**
-   Tap the affected zones on the interactive head diagram and fine-tune per-region intensities if desired.
-3. **Step 3 — Context-Aware Symptoms, Meds & Triggers:**
-   Presents the most relevant symptoms for your chosen type alongside your most frequent acute meds, reliefs (including Cannabis/CBD), and triggers.
+1. **Headache type** — Headache, Migraine, Migraine + Aura, or Cluster.
+2. **Location & intensity** — tap the affected zones on the interactive head diagram (with per-region intensities) plus the overall NRS 0–10.
+3. **Additional details (type-adaptive)** — pain character, associated, aura, and autonomic symptoms; the groups typical for the selected headache type are shown first. Via **“Add custom symptom”** you can add your own entries, which appear immediately as a selected chip.
+4. **Well-being** — physical & emotional state (e.g. stress, sleep, exertion); here too you can create your own entries via **“Add custom well-being”**.
+5. **Note** — free text field.
+6. **Food, medication, influences** — nutrition, medication, and possible triggers. Entries are sorted by **usage count** (most used first, then most recently used). Optionally, under **More → Settings → Usability**, your most frequent and most recently chosen entries can be **pre-selected** (un-tickable at any time) — handy for recurring entries on the iPhone. Via the **“Add a new entry”** button you can create your own item right in the step (e.g. a medication with dosage) — it is saved and selected immediately.
+
+Date & time are pre-filled from the 30-minute slot you clicked (incl. “Ongoing”) and can be edited at any time. For standalone context entries without a headache, switch to **“Note / Prophylaxis”** at the top.
 
 :::{tip}
 **Save at Any Step:**
-You never have to click through all three screens — you can save immediately after **Step 1** or **Step 2** whenever you want to keep things quick.
+All additional steps (3–5) are optional and skippable. With **“Save now”** you can persist everything you have entered as early as step 1. And the **X at the top right** lets you cancel the assistant at any time without saving.
 :::
 
 **Double-clicking an existing entry** (or clicking the pencil icon in List view) opens the full editor where you can adjust times, add intermediate readings (crucial for 2-hour drug efficacy!), edit head regions, or add notes.

@@ -17,16 +17,22 @@ import type { TimelineAnalyticsResult } from "@/lib/episodes-service";
 import type { AiCausalityReport } from "@/lib/ai-agent";
 import {
   classifyPressure,
-  CLINICAL_SYMPTOM_MAP,
   getPainLevelInfo,
-  HEAD_REGION_MAP,
-  HEADACHE_TYPE_MAP,
-  IMPAIRMENT_LABELS,
-  interpretWmoCode,
   isMigraineType,
   normalizeHeadacheType,
   type HeadRegionId,
 } from "@/lib/constants";
+import {
+  getHeadRegionLabelLoc,
+  getHeadacheTypeLoc,
+  getImpairmentLabelLoc,
+  getPressureSystemLabelLoc,
+  getSymptomLabelLoc,
+  getWeatherLabelLoc,
+  translate,
+  translateTagNameLoc,
+  type Locale,
+} from "@/lib/i18n";
 
 const PDF_TZ = process.env.APP_TIMEZONE || process.env.TZ || "Europe/Berlin";
 
@@ -50,6 +56,7 @@ export interface PdfReportProps {
   showTriggers: boolean;
   isDoctorView?: boolean;
   aiAnalysis?: PdfAiAnalysisAttachment | null;
+  locale?: Locale;
 }
 
 const styles = StyleSheet.create({
@@ -356,34 +363,48 @@ function toWinAnsi(text: string | null | undefined): string {
     .trim();
 }
 
-const PDF_AI_CATEGORY_LABELS: Record<string, string> = {
-  weather: "Wetter & Luftdruck",
-  altitude: "Hoehe ue. NN",
-  trigger: "Ausloeser",
-  nutrition: "Ernaehrung",
-  sleep_stress: "Schlaf & Stress",
-  medication_moh: "Medikation / MOH",
-  circadian: "Tageszeit / Rhythmus",
-  other: "Sonstiges",
+const PDF_AI_CATEGORY_LABELS: Record<string, { de: string; en: string }> = {
+  weather: { de: "Wetter & Luftdruck", en: "Weather & air pressure" },
+  altitude: { de: "Hoehe ue. NN", en: "Altitude above sea level" },
+  trigger: { de: "Ausloeser", en: "Triggers" },
+  nutrition: { de: "Ernaehrung", en: "Nutrition" },
+  sleep_stress: { de: "Schlaf & Stress", en: "Sleep & stress" },
+  medication_moh: { de: "Medikation / MOH", en: "Medication / MOH" },
+  circadian: { de: "Tageszeit / Rhythmus", en: "Time of day / rhythm" },
+  other: { de: "Sonstiges", en: "Other" },
 };
 
-const PDF_AI_DIRECTION_LABELS: Record<string, string> = {
-  ausloeser: "Moegl. Ausloeser",
-  verstaerker: "Verstaerker",
-  schutz_oder_hilfe: "Hilfe / Schutzfaktor",
-  unklar: "Zusammenhang unklar",
+const PDF_AI_DIRECTION_LABELS: Record<string, { de: string; en: string }> = {
+  ausloeser: { de: "Moegl. Ausloeser", en: "Possible trigger" },
+  verstaerker: { de: "Verstaerker", en: "Aggravating factor" },
+  schutz_oder_hilfe: { de: "Hilfe / Schutzfaktor", en: "Relief / protective factor" },
+  unklar: { de: "Zusammenhang unklar", en: "Association unclear" },
 };
 
-const PDF_AI_EVIDENCE_LABELS: Record<string, string> = {
-  stark: "Evidenz: Stark",
-  mittel: "Evidenz: Mittel",
-  schwach: "Evidenz: Schwach",
-  unzureichend: "Daten noch knapp",
+const PDF_AI_EVIDENCE_LABELS: Record<string, { de: string; en: string }> = {
+  stark: { de: "Evidenz: Stark", en: "Evidence: strong" },
+  mittel: { de: "Evidenz: Mittel", en: "Evidence: moderate" },
+  schwach: { de: "Evidenz: Schwach", en: "Evidence: weak" },
+  unzureichend: { de: "Daten noch knapp", en: "Data still sparse" },
 };
 
-function fmtDate(iso: string): string {
+function pdfAiLabel(
+  map: Record<string, { de: string; en: string }>,
+  key: string,
+  locale: Locale
+): string {
+  const entry = map[key];
+  if (!entry) return key;
+  return locale === "en" ? entry.en : entry.de;
+}
+
+function intlTag(locale: Locale): string {
+  return locale === "en" ? "en-GB" : "de-DE";
+}
+
+function fmtDate(iso: string, locale: Locale): string {
   const d = new Date(iso);
-  return d.toLocaleDateString("de-DE", {
+  return d.toLocaleDateString(intlTag(locale), {
     timeZone: PDF_TZ,
     day: "2-digit",
     month: "2-digit",
@@ -391,16 +412,21 @@ function fmtDate(iso: string): string {
   });
 }
 
-function fmtBirthDate(dateStr?: string | null): string | null {
+function fmtBirthDate(
+  dateStr: string | null | undefined,
+  locale: Locale
+): string | null {
   if (!dateStr) return null;
   const parts = dateStr.split("-");
   if (parts.length !== 3) return dateStr;
-  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  return locale === "en"
+    ? `${parts[2]}/${parts[1]}/${parts[0]}`
+    : `${parts[2]}.${parts[1]}.${parts[0]}`;
 }
 
-function fmtDateTime(iso: string): string {
+function fmtDateTime(iso: string, locale: Locale): string {
   const d = new Date(iso);
-  return d.toLocaleString("de-DE", {
+  return d.toLocaleString(intlTag(locale), {
     timeZone: PDF_TZ,
     day: "2-digit",
     month: "2-digit",
@@ -410,16 +436,24 @@ function fmtDateTime(iso: string): string {
   });
 }
 
-function fmtTime(iso: string): string {
+function fmtTime(iso: string, locale: Locale): string {
   const d = new Date(iso);
-  return d.toLocaleTimeString("de-DE", {
+  return d.toLocaleTimeString(intlTag(locale), {
     timeZone: PDF_TZ,
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
-function fmtDuration(minutes: number): string {
+function fmtDuration(minutes: number, locale: Locale): string {
+  if (locale === "en") {
+    if (minutes < 1) return "< 1 min";
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    if (h === 0) return `${m} min`;
+    if (m === 0) return `${h} hr`;
+    return `${h}h ${m}m`;
+  }
   if (minutes < 1) return "< 1 Min.";
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -498,8 +532,10 @@ function interpolateSeriesAt(
 /** Kompakte Vektor-Kopf-Heatmap (Vorne & Hinten mit eindeutiger R/L-Kennzeichnung) für den Arztbericht */
 function PdfHeadHeatmapSvg({
   regionCounts,
+  locale,
 }: {
   regionCounts: Array<{ regionId: string; label: string; count: number }>;
+  locale: Locale;
 }) {
   const counts: Record<string, number> = {};
   for (const r of regionCounts) counts[r.regionId] = r.count;
@@ -569,7 +605,7 @@ function PdfHeadHeatmapSvg({
           y={14}
           style={{ fontSize: 10, fill: "#334155", textAnchor: "middle" }}
         >
-          Vorne (Gegenüber)
+          {translate(locale, "Vorne (Gegenüber)", "Front (facing)")}
         </Text>
         <Path
           d="M72 192 L72 230 Q100 238 128 230 L128 192"
@@ -668,7 +704,7 @@ function PdfHeadHeatmapSvg({
           y={14}
           style={{ fontSize: 10, fill: "#334155", textAnchor: "middle" }}
         >
-          Hinten &amp; Nacken
+          {translate(locale, "Hinten & Nacken", "Back & neck")}
         </Text>
         <Path
           d="M44 102 C44 46 68 20 100 20 C132 20 156 46 156 102 C156 146 140 172 128 182 L134 232 Q100 240 66 232 L72 182 C60 172 44 146 44 102 Z"
@@ -732,11 +768,13 @@ function PdfTimelineSvg({
   showWeather,
   showMeds,
   showTriggers,
+  locale,
 }: {
   analytics: TimelineAnalyticsResult;
   showWeather: boolean;
   showMeds: boolean;
   showTriggers: boolean;
+  locale: Locale;
 }) {
   const W = 760;
   const H = 166;
@@ -905,8 +943,8 @@ function PdfTimelineSvg({
     xTicks.push({
       x: xOf(ts),
       label: isShort
-        ? fmtTime(d.toISOString())
-        : d.toLocaleDateString("de-DE", {
+        ? fmtTime(d.toISOString(), locale)
+        : d.toLocaleDateString(intlTag(locale), {
             timeZone: PDF_TZ,
             day: "2-digit",
             month: "2-digit",
@@ -1179,15 +1217,25 @@ function PdfBrandMark({ isDoctorView }: { isDoctorView?: boolean }) {
   );
 }
 
-function PdfFooter({ patientName }: { patientName: string }) {
+function PdfFooter({
+  patientName,
+  locale,
+}: {
+  patientName: string;
+  locale: Locale;
+}) {
   return (
     <View style={styles.footer} fixed>
       <Text>
-        Kopfschmerztagebuch ({patientName}) · Patienten-Selbstangaben · Kein Medizinprodukt – ersetzt keine ärztliche Diagnose · Vertrauliche Gesundheitsdaten
+        {translate(
+          locale,
+          `Kopfschmerztagebuch (${patientName}) · Patienten-Selbstangaben · Kein Medizinprodukt – ersetzt keine ärztliche Diagnose · Vertrauliche Gesundheitsdaten`,
+          `Headache Diary (${patientName}) · Patient self-report · Not a medical device – does not replace a medical diagnosis · Confidential health data`
+        )}
       </Text>
       <Text
         render={({ pageNumber, totalPages }) =>
-          `Seite ${pageNumber} von ${totalPages}`
+          translate(locale, `Seite ${pageNumber} von ${totalPages}`, `Page ${pageNumber} of ${totalPages}`)
         }
       />
     </View>
@@ -1203,10 +1251,11 @@ export function HeadachePdfReport({
   showTriggers,
   isDoctorView,
   aiAnalysis,
+  locale = "de",
 }: PdfReportProps) {
   const { stats } = analytics;
-  const createdStr = fmtDateTime(new Date().toISOString());
-  const birthDateDe = fmtBirthDate(patientBirthDate);
+  const createdStr = fmtDateTime(new Date().toISOString(), locale);
+  const birthDateDe = fmtBirthDate(patientBirthDate, locale);
 
   const standaloneEvents = analytics.events.filter((ev) => !ev.episodeId);
   const matchingMarkerCount = analytics.events.filter((ev) => {
@@ -1236,8 +1285,8 @@ export function HeadachePdfReport({
 
   return (
     <Document
-      title={`Kopfschmerztagebuch – ${patientName}`}
-      author="Kopfschmerztagebuch PWA"
+      title={translate(locale, `Kopfschmerztagebuch – ${patientName}`, `Headache Diary – ${patientName}`)}
+      author={translate(locale, "Kopfschmerztagebuch PWA", "Headache Diary PWA")}
     >
       {/* SEITE 1: KLINISCHE ZUSAMMENFASSUNG, ZEITSTRAHL & KOPF-HEATMAP */}
       <Page size="A4" orientation="landscape" style={styles.page}>
@@ -1247,21 +1296,37 @@ export function HeadachePdfReport({
             <PdfBrandMark isDoctorView={isDoctorView} />
             <View>
               <Text style={styles.title}>
-                Kopfschmerztagebuch – Ärztlicher Auswertungsbericht
+                {translate(
+                  locale,
+                  "Kopfschmerztagebuch – Ärztlicher Auswertungsbericht",
+                  "Headache Diary – Medical Assessment Report"
+                )}
               </Text>
               <Text style={styles.subtitle}>
-                Patient:in: {patientName}
-                {birthDateDe ? ` · Geb.-Datum: ${birthDateDe}` : ""} · Zeitraum:{" "}
-                {fmtDate(analytics.fromIso)} bis {fmtDate(analytics.toIso)} (
-                {stats.rangeDays} Tage)
+                {translate(locale, "Patient:in:", "Patient:")} {patientName}
+                {birthDateDe
+                  ? translate(locale, ` · Geb.-Datum: ${birthDateDe}`, ` · Date of birth: ${birthDateDe}`)
+                  : ""}{" "}
+                · {translate(locale, "Zeitraum:", "Period:")}{" "}
+                {fmtDate(analytics.fromIso, locale)} {translate(locale, "bis", "to")}{" "}
+                {fmtDate(analytics.toIso, locale)} ({stats.rangeDays}{" "}
+                {translate(locale, "Tage", "days")})
               </Text>
             </View>
           </View>
           <View style={styles.metaRight}>
-            <Text>Erstellt: {createdStr} ({PDF_TZ})</Text>
             <Text>
-              Skala: NRS 0–10 · Auswertung nach DMKG / ICHD-3
-              {isDoctorView ? " · Arzt-Freigabe (Nur-Lesen)" : ""}
+              {translate(locale, "Erstellt:", "Created:")} {createdStr} ({PDF_TZ})
+            </Text>
+            <Text>
+              {translate(
+                locale,
+                "Skala: NRS 0–10 · Auswertung nach DMKG / ICHD-3",
+                "Scale: NRS 0–10 · Assessment per DMKG / ICHD-3"
+              )}
+              {isDoctorView
+                ? translate(locale, " · Arzt-Freigabe (Nur-Lesen)", " · Doctor share (read-only)")
+                : ""}
             </Text>
           </View>
         </View>
@@ -1286,7 +1351,11 @@ export function HeadachePdfReport({
                 marginBottom: 2.5,
               }}
             >
-              Langzeit-Prophylaxe &amp; Intervall-Therapie (z. B. CGRP-Spritze)
+              {translate(
+                locale,
+                "Langzeit-Prophylaxe & Intervall-Therapie (z. B. CGRP-Spritze)",
+                "Long-term prophylaxis & interval therapy (e.g. CGRP injection)"
+              )}
             </Text>
             {analytics.prophylaxis!.map((p) => (
               <View key={p.id} style={{ marginBottom: 2 }}>
@@ -1295,25 +1364,25 @@ export function HeadachePdfReport({
                     {toWinAnsi(p.name)}
                     {p.dosage ? ` (${toWinAnsi(p.dosage)})` : ""}
                   </Text>
-                  {` · ${p.active ? "Aktiv" : "Beendet"} seit ${fmtBirthDate(p.startedAt) ?? p.startedAt}`}
-                  {p.endedAt ? ` bis ${fmtBirthDate(p.endedAt) ?? p.endedAt}` : ""}
-                  {p.intervalLabel ? ` · Rhythmus: ${toWinAnsi(p.intervalLabel)}` : ""}
-                  {p.totalDoses > 0 ? ` · ${p.totalDoses} dokumentierte Gabe(n)` : ""}
-                  {p.lastDoseAt ? ` · Zuletzt: ${fmtDate(p.lastDoseAt)}` : ""}
-                  {p.nextDueAt ? ` · Naechste faellig: ${fmtDate(p.nextDueAt)}` : ""}
+                  {` · ${translate(locale, p.active ? "Aktiv" : "Beendet", p.active ? "Active" : "Ended")} ${translate(locale, "seit", "since")} ${fmtBirthDate(p.startedAt, locale) ?? p.startedAt}`}
+                  {p.endedAt ? ` ${translate(locale, "bis", "until")} ${fmtBirthDate(p.endedAt, locale) ?? p.endedAt}` : ""}
+                  {p.intervalLabel ? ` · ${translate(locale, "Rhythmus:", "Interval:")} ${toWinAnsi(p.intervalLabel)}` : ""}
+                  {p.totalDoses > 0 ? ` · ${p.totalDoses} ${translate(locale, "dokumentierte Gabe(n)", "documented dose(s)")}` : ""}
+                  {p.lastDoseAt ? ` · ${translate(locale, "Zuletzt:", "Last:")} ${fmtDate(p.lastDoseAt, locale)}` : ""}
+                  {p.nextDueAt ? ` · ${translate(locale, "Naechste faellig:", "Next due:")} ${fmtDate(p.nextDueAt, locale)}` : ""}
                 </Text>
                 {(p.efficacy.migraineReductionPct != null ||
                   p.efficacy.headacheReductionPct != null ||
                   p.wearingOff) && (
                   <Text style={{ fontSize: 7, color: "#115e59" }}>
                     {p.efficacy.migraineReductionPct != null
-                      ? `Migraenetage/30T: ${p.efficacy.beforeMigraineDaysPer30} -> ${p.efficacy.duringMigraineDaysPer30} (${
+                      ? `${translate(locale, "Migraenetage/30T:", "Migraine days/30d:")} ${p.efficacy.beforeMigraineDaysPer30} -> ${p.efficacy.duringMigraineDaysPer30} (${
                           p.efficacy.migraineReductionPct >= 0 ? "-" : "+"
                         }${Math.abs(p.efficacy.migraineReductionPct)}%${
-                          p.efficacy.isResponder50 ? ", >=50%-Responder" : ""
+                          p.efficacy.isResponder50 ? translate(locale, ", >=50%-Responder", ", >=50% responder") : ""
                         })`
                       : p.efficacy.headacheReductionPct != null
-                      ? `Kopfschmerztage/30T: ${p.efficacy.beforeHeadacheDaysPer30} -> ${p.efficacy.duringHeadacheDaysPer30} (${
+                      ? `${translate(locale, "Kopfschmerztage/30T:", "Headache days/30d:")} ${p.efficacy.beforeHeadacheDaysPer30} -> ${p.efficacy.duringHeadacheDaysPer30} (${
                           p.efficacy.headacheReductionPct >= 0 ? "-" : "+"
                         }${Math.abs(p.efficacy.headacheReductionPct)}%)`
                       : ""}
@@ -1328,66 +1397,74 @@ export function HeadachePdfReport({
         {/* Klinische Kennzahlen (DMKG / ICHD-3) */}
         <View style={styles.kpiRow}>
           <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Kopfschmerz- &amp; Migränetage</Text>
-            <Text style={styles.kpiValue}>{stats.headacheDays} Tage</Text>
+            <Text style={styles.kpiLabel}>
+              {translate(locale, "Kopfschmerz- & Migränetage", "Headache & migraine days")}
+            </Text>
+            <Text style={styles.kpiValue}>
+              {stats.headacheDays} {translate(locale, "Tage", "days")}
+            </Text>
             <Text style={styles.kpiSub}>
               {stats.typeBreakdown
-                ? `Migraene (MMD): ${stats.typeBreakdown.migraineAll.days} T. · Normal: ${stats.typeBreakdown.headache.days} T.${
+                ? `${translate(locale, "Migraene (MMD):", "Migraine (MMD):")} ${stats.typeBreakdown.migraineAll.days} ${translate(locale, "T.", "d")} · ${translate(locale, "Normal:", "Regular:")} ${stats.typeBreakdown.headache.days} ${translate(locale, "T.", "d")}${
                     stats.typeBreakdown.cluster.days > 0
-                      ? ` · Cluster: ${stats.typeBreakdown.cluster.days} T.`
+                      ? ` · Cluster: ${stats.typeBreakdown.cluster.days} ${translate(locale, "T.", "d")}`
                       : ""
                   }`
-                : `${stats.episodeCount} Attacke(n) gesamt`}
+                : translate(locale, `${stats.episodeCount} Attacke(n) gesamt`, `${stats.episodeCount} episode(s) total`)}
               {stats.headacheDaysPer30 != null
-                ? ` · Gesamt Ø ${stats.headacheDaysPer30}/30 T.`
+                ? ` · ${translate(locale, `Gesamt Ø ${stats.headacheDaysPer30}/30 T.`, `Overall avg ${stats.headacheDaysPer30}/30 d`)}`
                 : ""}
             </Text>
           </View>
 
           <View style={hasMohWarning ? styles.kpiCardWarn : styles.kpiCard}>
             <Text style={styles.kpiLabel}>
-              Akutmedikationstage (ohne Prophylaxe)
+              {translate(locale, "Akutmedikationstage (ohne Prophylaxe)", "Acute medication days (without prophylaxis)")}
             </Text>
             <Text style={styles.kpiValue}>
               {stats.medicationDays}
               {stats.medicationDaysPer30 != null
-                ? ` (Ø ${stats.medicationDaysPer30} / 30 T.)`
+                ? translate(locale, ` (Ø ${stats.medicationDaysPer30} / 30 T.)`, ` (avg ${stats.medicationDaysPer30} / 30 d)`)
                 : ""}
             </Text>
             <Text style={styles.kpiSub}>
-              Tript./Kombi: {stats.triptanComboDays} (&lt;10/Mon.) · Einf. Analg.:{" "}
-              {stats.simpleAnalgesicDays} (&lt;15/Mon.)
+              {translate(locale, "Tript./Kombi:", "Tript./combo:")} {stats.triptanComboDays} (&lt;10/{translate(locale, "Mon.", "mo.")}) · {translate(locale, "Einf. Analg.:", "Simple analg.:")}{" "}
+              {stats.simpleAnalgesicDays} (&lt;15/{translate(locale, "Mon.", "mo.")})
             </Text>
             {hasMohWarning && (
               <Text style={styles.kpiWarnText}>
-                MOH-Hinweis: Akutmedikations-Richtwert erreicht (ICHD-3 8.2 prüfen)
+                {translate(locale, "MOH-Hinweis: Akutmedikations-Richtwert erreicht (ICHD-3 8.2 prüfen)", "MOH notice: acute medication threshold reached (review ICHD-3 8.2)")}
               </Text>
             )}
           </View>
 
           <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Ø / Max Schmerzstärke (NRS)</Text>
+            <Text style={styles.kpiLabel}>
+              {translate(locale, "Ø / Max Schmerzstärke (NRS)", "Avg / max pain intensity (NRS)")}
+            </Text>
             <Text style={styles.kpiValue}>
               {stats.avgPeakIntensity} / {stats.maxIntensity}
             </Text>
             <Text style={styles.kpiSub}>
-              NRS 0 (Keine) – 10 (Stärkste vorstellbare)
+              {translate(locale, "NRS 0 (Keine) – 10 (Stärkste vorstellbare)", "NRS 0 (none) – 10 (worst imaginable)")}
             </Text>
           </View>
 
           <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Episodendauer (abgeschlossen)</Text>
+            <Text style={styles.kpiLabel}>
+              {translate(locale, "Episodendauer (abgeschlossen)", "Episode duration (completed)")}
+            </Text>
             <Text style={styles.kpiValue}>
               {stats.closedEpisodeCount === 0
                 ? "–"
-                : fmtDuration(stats.avgDurationMinutes)}
+                : fmtDuration(stats.avgDurationMinutes, locale)}
             </Text>
             <Text style={styles.kpiSub}>
               {stats.closedEpisodeCount === 0
-                ? `${stats.openEpisodeCount} laufende Episode(n) (exkl.)`
-                : `Median: ${fmtDuration(stats.medianDurationMinutes)}${
+                ? translate(locale, `${stats.openEpisodeCount} laufende Episode(n) (exkl.)`, `${stats.openEpisodeCount} ongoing episode(s) (excl.)`)
+                : `Median: ${fmtDuration(stats.medianDurationMinutes, locale)}${
                     stats.openEpisodeCount > 0
-                      ? ` · ${stats.openEpisodeCount} aktiv (exkl.)`
+                      ? translate(locale, ` · ${stats.openEpisodeCount} aktiv (exkl.)`, ` · ${stats.openEpisodeCount} active (excl.)`)
                       : ""
                   }`}
             </Text>
@@ -1396,10 +1473,10 @@ export function HeadachePdfReport({
 
         {/* Zeitstrahl-Grafik */}
         <Text style={styles.sectionTitle}>
-          Zeitstrahl: Schmerzkurve (NRS 0–10)
-          {showWeather ? " + Meereshöhen-Luftdruck (hPa, MSLP)" : ""}
-          {showMeds ? " + Akutmedikation / Prophylaxe / Hilfen" : ""}
-          {showTriggers ? " + Ernährung & Auslöser" : ""}
+          {translate(locale, "Zeitstrahl: Schmerzkurve (NRS 0–10)", "Timeline: pain curve (NRS 0–10)")}
+          {showWeather ? translate(locale, " + Meereshöhen-Luftdruck (hPa, MSLP)", " + altitude air pressure (hPa, MSLP)") : ""}
+          {showMeds ? translate(locale, " + Akutmedikation / Prophylaxe / Hilfen", " + acute medication / prophylaxis / reliefs") : ""}
+          {showTriggers ? translate(locale, " + Ernährung & Auslöser", " + nutrition & triggers") : ""}
         </Text>
         <View style={styles.chartBox}>
           <PdfTimelineSvg
@@ -1407,46 +1484,49 @@ export function HeadachePdfReport({
             showWeather={showWeather}
             showMeds={showMeds}
             showTriggers={showTriggers}
+            locale={locale}
           />
           <View style={styles.legendRow}>
             <View style={styles.legendItem}>
               <View style={[styles.swatch, { backgroundColor: "#ea580c" }]} />
-              <Text>Schmerzstärke (NRS 0–10)</Text>
+              <Text>{translate(locale, "Schmerzstärke (NRS 0–10)", "Pain intensity (NRS 0–10)")}</Text>
             </View>
             {showWeather && (
               <View style={styles.legendItem}>
                 <View style={[styles.swatch, { backgroundColor: "#0284c7" }]} />
-                <Text>Luftdruck MSLP (gelb = Tiefdruck &lt;= 1005 hPa)</Text>
+                <Text>{translate(locale, "Luftdruck MSLP (gelb = Tiefdruck <= 1005 hPa)", "Air pressure MSLP (yellow = low pressure <= 1005 hPa)")}</Text>
               </View>
             )}
             {showMeds && (
               <>
                 <View style={styles.legendItem}>
                   <View style={[styles.swatch, { backgroundColor: "#0284c7" }]} />
-                  <Text>Akutmedikation</Text>
+                  <Text>{translate(locale, "Akutmedikation", "Acute medication")}</Text>
                 </View>
                 <View style={styles.legendItem}>
                   <View style={[styles.swatch, { backgroundColor: "#0d9488" }]} />
-                  <Text>Prophylaxe</Text>
+                  <Text>{translate(locale, "Prophylaxe", "Prophylaxis")}</Text>
                 </View>
                 <View style={styles.legendItem}>
                   <View style={[styles.swatch, { backgroundColor: "#059669" }]} />
-                  <Text>Hilfe</Text>
+                  <Text>{translate(locale, "Hilfe", "Relief")}</Text>
                 </View>
               </>
             )}
             {showTriggers && (
               <View style={styles.legendItem}>
                 <View style={[styles.swatch, { backgroundColor: "#7c3aed" }]} />
-                <Text>Ernährung &amp; Auslöser</Text>
+                <Text>{translate(locale, "Ernährung & Auslöser", "Nutrition & triggers")}</Text>
               </View>
             )}
           </View>
           {matchingMarkerCount > 35 && (
             <Text style={styles.summaryMuted}>
-              Hinweis: Im Diagramm sind die ersten 35 von {matchingMarkerCount}{" "}
-              Ereignis-Markern eingezeichnet; alle Einträge sind vollständig im
-              Protokoll ab Seite 2 aufgeführt.
+              {translate(
+                locale,
+                `Hinweis: Im Diagramm sind die ersten 35 von ${matchingMarkerCount} Ereignis-Markern eingezeichnet; alle Einträge sind vollständig im Protokoll ab Seite 2 aufgeführt.`,
+                `Note: the chart shows the first 35 of ${matchingMarkerCount} event markers; all entries are listed in full in the protocol from page 2.`
+              )}
             </Text>
           )}
         </View>
@@ -1456,74 +1536,74 @@ export function HeadachePdfReport({
           {/* Spalte 1: Eingebettete Kopf-Heatmap */}
           <View style={styles.summaryColWide}>
             <Text style={styles.summaryHeading}>
-              Schmerzlokalisation (Häufigkeits-Heatmap)
+              {translate(locale, "Schmerzlokalisation (Häufigkeits-Heatmap)", "Pain localization (frequency heatmap)")}
             </Text>
-            <PdfHeadHeatmapSvg regionCounts={stats.regionCounts} />
+            <PdfHeadHeatmapSvg regionCounts={stats.regionCounts} locale={locale} />
             <View style={styles.heatLegendRow}>
-              <Text>Nx = Episoden · Rel. Häufigkeit:</Text>
+              <Text>{translate(locale, "Nx = Episoden · Rel. Häufigkeit:", "Nx = episodes · Relative frequency:")}</Text>
               <View style={[styles.heatDot, { backgroundColor: "#eab308" }]} />
-              <Text>selten</Text>
+              <Text>{translate(locale, "selten", "rare")}</Text>
               <View style={[styles.heatDot, { backgroundColor: "#f97316" }]} />
-              <Text>mittel</Text>
+              <Text>{translate(locale, "mittel", "medium")}</Text>
               <View style={[styles.heatDot, { backgroundColor: "#ef4444" }]} />
-              <Text>häufig</Text>
+              <Text>{translate(locale, "häufig", "frequent")}</Text>
             </View>
             <Text style={styles.summaryMuted}>
-              Blick von außen: R = Pat. rechts, L = Pat. links
+              {translate(locale, "Blick von außen: R = Pat. rechts, L = Pat. links", "View from outside: R = patient right, L = patient left")}
               {stats.regionCounts.length > 0
                 ? ` · Top: ${stats.regionCounts
                     .slice(0, 3)
                     .map(
                       (r) =>
-                        `${r.label} (${r.count}x${
+                        `${getHeadRegionLabelLoc(r.regionId, locale)} (${r.count}x${
                           r.avgLevel != null ? `, Ø ${r.avgLevel}/10` : ""
                         })`
                     )
                     .join(", ")}`
-                : " · Keine Bereichsdaten"}
+                : translate(locale, " · Keine Bereichsdaten", " · No region data")}
             </Text>
           </View>
 
           {/* Spalte 2: Akutmedikation, Prophylaxe & Hilfen */}
           <View style={styles.summaryCol}>
             <Text style={styles.summaryHeading}>
-              Medikation, Prophylaxe &amp; Hilfen
+              {translate(locale, "Medikation, Prophylaxe & Hilfen", "Medication, prophylaxis & reliefs")}
             </Text>
             {stats.topMedications.length > 0 ? (
               <>
-                <Text style={styles.summarySubHeading}>Akutmedikation:</Text>
+                <Text style={styles.summarySubHeading}>{translate(locale, "Akutmedikation:", "Acute medication:")}</Text>
                 {stats.topMedications.slice(0, 4).map((m) => (
                   <Text key={`med-${m.label}`} style={styles.summaryLine}>
-                    • {m.label}: {m.count}x
+                    • {translateTagNameLoc(m.label, locale)}: {m.count}x
                     {m.mohClass === "triptan_combo"
-                      ? " [Tript./Kombi]"
+                      ? translate(locale, " [Tript./Kombi]", " [Tript./combo]")
                       : m.mohClass === "simple_analgesic"
-                      ? " [Analg.]"
+                      ? translate(locale, " [Analg.]", " [Analg.]")
                       : ""}
                   </Text>
                 ))}
               </>
             ) : (
-              <Text style={styles.summaryLine}>• Keine Akutmedikation</Text>
+              <Text style={styles.summaryLine}>{translate(locale, "• Keine Akutmedikation", "• No acute medication")}</Text>
             )}
             {stats.topProphylaxis.length > 0 && (
               <>
                 <Text style={styles.summarySubHeading}>
-                  Prophylaxe ({stats.prophylaxisDays} Tage):
+                  {translate(locale, `Prophylaxe (${stats.prophylaxisDays} Tage):`, `Prophylaxis (${stats.prophylaxisDays} days):`)}
                 </Text>
                 {stats.topProphylaxis.slice(0, 3).map((p) => (
                   <Text key={`proph-${p.label}`} style={styles.summaryLine}>
-                    • {p.label}: {p.count}x
+                    • {translateTagNameLoc(p.label, locale)}: {p.count}x
                   </Text>
                 ))}
               </>
             )}
             {stats.topReliefs.length > 0 && (
               <>
-                <Text style={styles.summarySubHeading}>Hilfen:</Text>
+                <Text style={styles.summarySubHeading}>{translate(locale, "Hilfen:", "Reliefs:")}</Text>
                 {stats.topReliefs.slice(0, 3).map((r) => (
                   <Text key={`rel-${r.label}`} style={styles.summaryLine}>
-                    • {r.label}: {r.count}x
+                    • {translateTagNameLoc(r.label, locale)}: {r.count}x
                   </Text>
                 ))}
               </>
@@ -1533,32 +1613,32 @@ export function HeadachePdfReport({
           {/* Spalte 3: ICHD-3 Symptome, Beeinträchtigung & Auslöser */}
           <View style={styles.summaryCol}>
             <Text style={styles.summaryHeading}>
-              Symptome (ICHD-3) &amp; Auslöser
+              {translate(locale, "Symptome (ICHD-3) & Auslöser", "Symptoms (ICHD-3) & triggers")}
             </Text>
             {stats.topSymptoms.length > 0 ? (
               stats.topSymptoms.slice(0, 4).map((s) => (
                 <Text key={`sym-${s.id}`} style={styles.summaryLine}>
-                  • {s.label}: {s.count}x
+                  • {getSymptomLabelLoc(s.id, locale)}: {s.count}x
                 </Text>
               ))
             ) : (
-              <Text style={styles.summaryLine}>• Keine Begleitsymptome erfasst</Text>
+              <Text style={styles.summaryLine}>{translate(locale, "• Keine Begleitsymptome erfasst", "• No accompanying symptoms recorded")}</Text>
             )}
             {hasAnyImpairment && (
               <Text style={styles.summaryLine}>
-                • Alltag: mögl. {stats.impairmentCounts.none}x · eingeschr.{" "}
-                {stats.impairmentCounts.mild}x · Bettruhe{" "}
+                {translate(locale, "• Alltag: mögl.", "• Daily life: possible")} {stats.impairmentCounts.none}x · {translate(locale, "eingeschr.", "limited")}{" "}
+                {stats.impairmentCounts.mild}x · {translate(locale, "Bettruhe", "bed rest")}{" "}
                 {stats.impairmentCounts.severe}x
               </Text>
             )}
             {stats.topTriggersAndNutrition.length > 0 && (
               <>
                 <Text style={styles.summarySubHeading}>
-                  Ernährung &amp; Auslöser:
+                  {translate(locale, "Ernährung & Auslöser:", "Nutrition & triggers:")}
                 </Text>
                 {stats.topTriggersAndNutrition.slice(0, 4).map((t) => (
                   <Text key={`tr-${t.label}`} style={styles.summaryLine}>
-                    • {t.label}: {t.count}x
+                    • {translateTagNameLoc(t.label, locale)}: {t.count}x
                   </Text>
                 ))}
               </>
@@ -1568,35 +1648,38 @@ export function HeadachePdfReport({
           {/* Spalte 4: Wetter (MSLP) & Höhenverteilung */}
           <View style={styles.summaryCol}>
             <Text style={styles.summaryHeading}>
-              Wetter (MSLP) &amp; Höhenlage
+              {translate(locale, "Wetter (MSLP) & Höhenlage", "Weather (MSLP) & altitude")}
             </Text>
             <Text style={styles.summaryLine}>
-              • Tiefdruck (&lt;= 1005 hPa): {stats.pressureDistribution.low}x
+              {translate(locale, "• Tiefdruck (<= 1005 hPa):", "• Low pressure (<= 1005 hPa):")} {stats.pressureDistribution.low}x
             </Text>
             <Text style={styles.summaryLine}>
-              • Hochdruck (&gt;= 1020 hPa): {stats.pressureDistribution.high}x
+              {translate(locale, "• Hochdruck (>= 1020 hPa):", "• High pressure (>= 1020 hPa):")} {stats.pressureDistribution.high}x
             </Text>
             <Text style={styles.summaryLine}>
-              • Normaldruck: {stats.pressureDistribution.normal}x
+              {translate(locale, "• Normaldruck:", "• Normal pressure:")} {stats.pressureDistribution.normal}x
             </Text>
             <Text style={styles.summaryLine}>
-              • Druckabfall (3h &lt;= -1 hPa):{" "}
+              {translate(locale, "• Druckabfall (3h <= -1 hPa):", "• Pressure drop (3h <= -1 hPa):")}{" "}
               {stats.pressureDistribution.dropping}x
             </Text>
             {stats.elevationStats.sampleCount > 0 && (
               <Text style={styles.summaryLine}>
-                • Höhe ü. NN: {stats.elevationStats.minM}–
-                {stats.elevationStats.maxM} m (Ø {stats.elevationStats.avgM} m)
+                {translate(locale, "• Höhe ü. NN:", "• Altitude a.s.l.:")} {stats.elevationStats.minM}–
+                {stats.elevationStats.maxM} m ({translate(locale, "Ø", "avg")} {stats.elevationStats.avgM} m)
               </Text>
             )}
             <Text style={styles.summaryMuted}>
-              Beschreibend ohne Basisrate (kein Kausalnachweis; Höhenkopfschmerz
-              nach ICHD-3 typ. &gt; 2500 m).
+              {translate(
+                locale,
+                "Beschreibend ohne Basisrate (kein Kausalnachweis; Höhenkopfschmerz nach ICHD-3 typ. > 2500 m).",
+                "Descriptive, without baseline rate (no proof of causality; altitude headache per ICHD-3 typically > 2500 m)."
+              )}
             </Text>
           </View>
         </View>
 
-        <PdfFooter patientName={patientName} />
+        <PdfFooter patientName={patientName} locale={locale} />
       </Page>
 
       {/* SEITE 2+: KLINISCHE KORRELATIONSANALYSE, MONATS-ÜBERSICHT (DMKG), EPISODEN-PROTOKOLL & BEGLEITINFOS */}
@@ -1608,15 +1691,15 @@ export function HeadachePdfReport({
           {stats.patternInsights && (
             <View style={{ marginBottom: 10 }} wrap={false}>
               <Text style={styles.sectionTitle}>
-                Klinische Korrelations- &amp; Wirkungsanalyse (Basisraten-Vergleich ·{" "}
-                {stats.patternInsights.sampleEpisodes} Episoden ·{" "}
-                {stats.patternInsights.baselineHours} Std. Wetter-Basisrate)
+                {translate(locale, "Klinische Korrelations- & Wirkungsanalyse (Basisraten-Vergleich ·", "Clinical correlation & efficacy analysis (baseline-rate comparison ·")}{" "}
+                {stats.patternInsights.sampleEpisodes} {translate(locale, "Episoden ·", "episodes ·")}{" "}
+                {stats.patternInsights.baselineHours} {translate(locale, "Std. Wetter-Basisrate)", "hr weather baseline rate)")}
               </Text>
               <View style={styles.corrGrid}>
                 {/* Block A: Wetter-Basisraten & Höhenstufen */}
                 <View style={styles.corrCol}>
                   <Text style={styles.summaryHeading}>
-                    Wetter-Faktoren vs. Basisrate (Gesamtzeitraum)
+                    {translate(locale, "Wetter-Faktoren vs. Basisrate (Gesamtzeitraum)", "Weather factors vs. baseline rate (whole period)")}
                   </Text>
                   <View
                     style={[
@@ -1624,10 +1707,10 @@ export function HeadachePdfReport({
                       { fontFamily: "Helvetica-Bold", color: "#475569" },
                     ]}
                   >
-                    <Text style={{ width: "44%" }}>Wetter-Faktor</Text>
-                    <Text style={{ width: "16%", textAlign: "right" }}>Attacken</Text>
-                    <Text style={{ width: "16%", textAlign: "right" }}>Normal</Text>
-                    <Text style={{ width: "24%", textAlign: "right" }}>Faktor</Text>
+                    <Text style={{ width: "44%" }}>{translate(locale, "Wetter-Faktor", "Weather factor")}</Text>
+                    <Text style={{ width: "16%", textAlign: "right" }}>{translate(locale, "Attacken", "Attacks")}</Text>
+                    <Text style={{ width: "16%", textAlign: "right" }}>{translate(locale, "Normal", "Baseline")}</Text>
+                    <Text style={{ width: "24%", textAlign: "right" }}>{translate(locale, "Faktor", "Factor")}</Text>
                   </View>
                   {stats.patternInsights.signals.map((sig) => (
                     <View key={sig.id} style={styles.corrTableRow}>
@@ -1669,13 +1752,13 @@ export function HeadachePdfReport({
                   {stats.elevationStats.sampleCount > 0 && (
                     <View style={{ marginTop: 5 }}>
                       <Text style={styles.summarySubHeading}>
-                        Höhenstufen-Verteilung (Höhe ü. NN):
+                        {translate(locale, "Höhenstufen-Verteilung (Höhe ü. NN):", "Altitude band distribution (altitude a.s.l.):")}
                       </Text>
                       {stats.elevationStats.bands
                         .filter((b) => b.readingCount > 0)
                         .map((b) => (
                           <Text key={b.id} style={styles.summaryLine}>
-                            • {b.label}: {b.episodeCount} Ep. · Ø {b.avgIntensity}/10
+                            • {b.label}: {b.episodeCount} {translate(locale, "Ep.", "ep.")} · Ø {b.avgIntensity}/10
                             (Max {b.maxIntensity})
                           </Text>
                         ))}
@@ -1689,11 +1772,11 @@ export function HeadachePdfReport({
                 {/* Block B: Medikamenten- & Hilfen-Wirkung (IHS 2h-Endpunkt) */}
                 <View style={styles.corrCol}>
                   <Text style={styles.summaryHeading}>
-                    Medikamenten- &amp; Hilfen-Wirkung (IHS 2h-Endpunkt)
+                    {translate(locale, "Medikamenten- & Hilfen-Wirkung (IHS 2h-Endpunkt)", "Medication & relief efficacy (IHS 2h endpoint)")}
                   </Text>
                   {stats.patternInsights.medicationEfficacy.length === 0 ? (
                     <Text style={styles.summaryLine}>
-                      Keine Akutmedikation oder Hilfen im Zeitraum erfasst.
+                      {translate(locale, "Keine Akutmedikation oder Hilfen im Zeitraum erfasst.", "No acute medication or reliefs recorded in the period.")}
                     </Text>
                   ) : (
                     <>
@@ -1703,11 +1786,11 @@ export function HeadachePdfReport({
                           { fontFamily: "Helvetica-Bold", color: "#475569" },
                         ]}
                       >
-                        <Text style={{ width: "38%" }}>Mittel</Text>
+                        <Text style={{ width: "38%" }}>{translate(locale, "Mittel", "Medication")}</Text>
                         <Text style={{ width: "14%", textAlign: "right" }}>n(2h)</Text>
                         <Text style={{ width: "16%", textAlign: "right" }}>Ø NRS</Text>
-                        <Text style={{ width: "16%", textAlign: "right" }}>Lind.</Text>
-                        <Text style={{ width: "16%", textAlign: "right" }}>Frei 2h</Text>
+                        <Text style={{ width: "16%", textAlign: "right" }}>{translate(locale, "Lind.", "Relief")}</Text>
+                        <Text style={{ width: "16%", textAlign: "right" }}>{translate(locale, "Frei 2h", "Free 2h")}</Text>
                       </View>
                       {stats.patternInsights.medicationEfficacy
                         .slice(0, 6)
@@ -1717,8 +1800,8 @@ export function HeadachePdfReport({
                             style={styles.corrTableRow}
                           >
                             <Text style={{ width: "38%" }}>
-                              {m.label}
-                              {m.category === "relief" ? " (H)" : ""}
+                              {translateTagNameLoc(m.label, locale)}
+                              {m.category === "relief" ? translate(locale, " (H)", " (R)") : ""}
                             </Text>
                             <Text style={{ width: "14%", textAlign: "right" }}>
                               {m.evaluatedUses}/{m.totalUses}
@@ -1743,18 +1826,21 @@ export function HeadachePdfReport({
                     </>
                   )}
                   <Text style={styles.summaryMuted}>
-                    Auswertung Messpunkt vor Einnahme vs. 20 Min.–2,5 Std. danach
-                    (Linderung: mind. -2 NRS oder -30% oder schmerzfrei).
+                    {translate(
+                      locale,
+                      "Auswertung Messpunkt vor Einnahme vs. 20 Min.–2,5 Std. danach (Linderung: mind. -2 NRS oder -30% oder schmerzfrei).",
+                      "Analysis: reading before intake vs. 20 min–2.5 hr afterwards (relief: at least -2 NRS or -30% or pain-free)."
+                    )}
                   </Text>
                 </View>
 
                 {/* Block C: Tageszeit bei Beginn & Auslöser-Trefferquote (0–24h) */}
                 <View style={styles.corrCol}>
                   <Text style={styles.summaryHeading}>
-                    Tageszeit (Beginn) &amp; Auslöser (0–24h)
+                    {translate(locale, "Tageszeit (Beginn) & Auslöser (0–24h)", "Time of day (onset) & triggers (0–24h)")}
                   </Text>
                   <Text style={styles.summarySubHeading}>
-                    Tageszeit bei Attackenbeginn:
+                    {translate(locale, "Tageszeit bei Attackenbeginn:", "Time of day at attack onset:")}
                   </Text>
                   {stats.patternInsights.timeOfDayDistribution.map((row) => (
                     <Text key={row.id} style={styles.summaryLine}>
@@ -1764,16 +1850,16 @@ export function HeadachePdfReport({
                   ))}
 
                   <Text style={styles.summarySubHeading}>
-                    Auslöser-/Ernährungs-Folgequote (0–24h):
+                    {translate(locale, "Auslöser-/Ernährungs-Folgequote (0–24h):", "Trigger/nutrition follow-up rate (0–24h):")}
                   </Text>
                   {stats.patternInsights.triggerCorrelations.length === 0 ? (
-                    <Text style={styles.summaryLine}>Keine im Zeitraum erfasst.</Text>
+                    <Text style={styles.summaryLine}>{translate(locale, "Keine im Zeitraum erfasst.", "None recorded in the period.")}</Text>
                   ) : (
                     stats.patternInsights.triggerCorrelations
                       .slice(0, 5)
                       .map((tr) => (
                         <Text key={tr.label} style={styles.summaryLine}>
-                          • {tr.label}: {tr.followedByAttack}/{tr.totalLogs} (
+                          • {translateTagNameLoc(tr.label, locale)}: {tr.followedByAttack}/{tr.totalLogs} (
                           {tr.hitRatePct}%)
                           {tr.standaloneLogs > 0
                             ? ` [${tr.standaloneLogs}x prosp.]`
@@ -1782,7 +1868,7 @@ export function HeadachePdfReport({
                       ))
                   )}
                   <Text style={styles.summaryMuted}>
-                    Statistische Zusammenhänge ersetzen keinen Kausalbeweis.
+                    {translate(locale, "Statistische Zusammenhänge ersetzen keinen Kausalbeweis.", "Statistical associations do not replace proof of causality.")}
                   </Text>
                 </View>
               </View>
@@ -1794,11 +1880,11 @@ export function HeadachePdfReport({
             stats.regionInfluenceMatrix.regions.length > 0 && (
               <View style={styles.monthlyBox} wrap={false}>
                 <Text style={styles.sectionTitle}>
-                  Korrelation: Betroffene Kopfbereiche x Einfluesse (Wetter, Art &amp; Hoehe)
+                  {translate(locale, "Korrelation: Betroffene Kopfbereiche x Einfluesse (Wetter, Art & Hoehe)", "Correlation: affected head regions x influences (weather, type & altitude)")}
                 </Text>
                 <View style={styles.tableHeader}>
                   <Text style={{ width: "22%", fontFamily: "Helvetica-Bold", fontSize: 6.8 }}>
-                    Kopfbereich
+                    {translate(locale, "Kopfbereich", "Head region")}
                   </Text>
                   {[
                     ...stats.regionInfluenceMatrix.groups.weather.columns.slice(0, 4),
@@ -1820,7 +1906,7 @@ export function HeadachePdfReport({
                 {stats.regionInfluenceMatrix.regions.slice(0, 7).map((reg) => (
                   <View key={`rmr-${reg.regionId}`} style={styles.tableRow}>
                     <Text style={{ width: "22%", fontSize: 6.8, fontFamily: "Helvetica-Bold" }}>
-                      {toWinAnsi(reg.label)} ({reg.totalEpisodes}x)
+                      {toWinAnsi(getHeadRegionLabelLoc(reg.regionId, locale))} ({reg.totalEpisodes}x)
                     </Text>
                     {stats.regionInfluenceMatrix!.groups.weather.columns
                       .slice(0, 4)
@@ -1863,15 +1949,15 @@ export function HeadachePdfReport({
           {stats.monthlyBreakdown.length > 0 && (
             <View style={styles.monthlyBox}>
               <Text style={styles.sectionTitle}>
-                Monats-Übersicht (DMKG-Standard · lokale Kalendertage · MHD / MMD getrennt)
+                {translate(locale, "Monats-Übersicht (DMKG-Standard · lokale Kalendertage · MHD / MMD getrennt)", "Monthly overview (DMKG standard · local calendar days · MHD / MMD separate)")}
               </Text>
               <View style={styles.tableHeader}>
-                <Text style={styles.mColMonth}>Monat</Text>
-                <Text style={styles.mColNum}>KS-Tage (MMD / Norm.)</Text>
-                <Text style={styles.mColNum}>Attacken</Text>
-                <Text style={styles.mColNum}>Akutmed.-Tage</Text>
-                <Text style={styles.mColNum}>Tript./Kombi (&lt;10)</Text>
-                <Text style={styles.mColNum}>Einf. Analg. (&lt;15)</Text>
+                <Text style={styles.mColMonth}>{translate(locale, "Monat", "Month")}</Text>
+                <Text style={styles.mColNum}>{translate(locale, "KS-Tage (MMD / Norm.)", "HA days (MMD / reg.)")}</Text>
+                <Text style={styles.mColNum}>{translate(locale, "Attacken", "Attacks")}</Text>
+                <Text style={styles.mColNum}>{translate(locale, "Akutmed.-Tage", "Acute med. days")}</Text>
+                <Text style={styles.mColNum}>{translate(locale, "Tript./Kombi (<10)", "Tript./combo (<10)")}</Text>
+                <Text style={styles.mColNum}>{translate(locale, "Einf. Analg. (<15)", "Simple analg. (<15)")}</Text>
                 <Text style={styles.mColNum}>Ø / Max NRS</Text>
               </View>
               {stats.monthlyBreakdown.map((m) => {
@@ -1943,24 +2029,29 @@ export function HeadachePdfReport({
           {analytics.episodes.length > 0 && (
             <>
               <Text style={styles.sectionTitle}>
-                Vollständiges Episoden-Protokoll ({analytics.episodes.length}{" "}
-                Einträge · {fmtDate(analytics.fromIso)} –{" "}
-                {fmtDate(analytics.toIso)})
+                {translate(locale, "Vollständiges Episoden-Protokoll", "Complete episode log")} ({analytics.episodes.length}{" "}
+                {translate(locale, "Einträge", "entries")} ·{" "}
+                {fmtDate(analytics.fromIso, locale)} –{" "}
+                {fmtDate(analytics.toIso, locale)})
               </Text>
 
               <View style={styles.tableHeader} fixed>
-                <Text style={styles.colDate}>Zeitraum / Dauer / NRS</Text>
+                <Text style={styles.colDate}>
+                  {translate(locale, "Zeitraum / Dauer / NRS", "Period / duration / NRS")}
+                </Text>
                 <Text style={styles.colCourse}>
-                  Messpunkte (Zeit · NRS · Bereich)
+                  {translate(locale, "Messpunkte (Zeit · NRS · Bereich)", "Readings (time · NRS · region)")}
                 </Text>
                 <Text style={styles.colRegions}>
-                  Kopfbereiche &amp; ICHD-3 Symptome
+                  {translate(locale, "Kopfbereiche & ICHD-3 Symptome", "Head regions & ICHD-3 symptoms")}
                 </Text>
-                <Text style={styles.colWeather}>Wetter (MSLP) &amp; GPS/Höhe</Text>
+                <Text style={styles.colWeather}>
+                  {translate(locale, "Wetter (MSLP) & GPS/Höhe", "Weather (MSLP) & GPS/altitude")}
+                </Text>
                 <Text style={styles.colEvents}>
-                  Akutmed., Prophyl., Hilfen &amp; Ausl.
+                  {translate(locale, "Akutmed., Prophyl., Hilfen & Ausl.", "Acute meds, prophylaxis, relief & triggers")}
                 </Text>
-                <Text style={styles.colNotes}>Notizen</Text>
+                <Text style={styles.colNotes}>{translate(locale, "Notizen", "Notes")}</Text>
               </View>
 
               {analytics.episodes.map((ep) => {
@@ -1975,26 +2066,25 @@ export function HeadachePdfReport({
                       3
                     )}, ${firstGps.longitude!.toFixed(3)})${
                       firstGps.elevationM != null
-                        ? ` · ${Math.round(firstGps.elevationM)} m ü. NN`
+                        ? ` · ${Math.round(firstGps.elevationM)} ${translate(locale, "m ü. NN", "m a.s.l.")}`
                         : ""
                     }`
                   : "";
                 const weatherStr = w
-                  ? `${
-                      w.conditionLabel || interpretWmoCode(w.weatherCode).label
-                    }${
+                  ? `${getWeatherLabelLoc(w.weatherCode, w.conditionLabel, locale).label}${
                       w.temperatureC != null
                         ? `, ${w.temperatureC.toFixed(1)}°C`
                         : ""
                     }${
                       w.humidityPct != null
-                        ? `, ${Math.round(w.humidityPct)}% LF`
+                        ? `, ${Math.round(w.humidityPct)}% ${translate(locale, "LF", "RH")}`
                         : ""
                     }${
                       w.pressureHpa != null
-                        ? `\n${Math.round(w.pressureHpa)} hPa MSLP (${
-                            classifyPressure(w.pressureHpa).label
-                          })`
+                        ? `\n${Math.round(w.pressureHpa)} hPa MSLP (${getPressureSystemLabelLoc(
+                            classifyPressure(w.pressureHpa).system,
+                            locale
+                          )})`
                         : ""
                     }${
                       w.pressureDelta3h != null
@@ -2017,23 +2107,23 @@ export function HeadachePdfReport({
                       r.regions.length > 0
                         ? ` [${r.regions
                             .map((id) => {
-                              const name = HEAD_REGION_MAP[id]?.label ?? id;
+                              const name = getHeadRegionLabelLoc(id, locale);
                               const rl = r.regionLevels?.[id];
                               return rl ? `${name} ${rl}` : name;
                             })
                             .join(", ")}]`
                         : "";
-                    return `${fmtTime(r.recordedAt)}: ${r.intensity}/10${regs}`;
+                    return `${fmtTime(r.recordedAt, locale)}: ${r.intensity}/10${regs}`;
                   })
                   .join("\n");
 
                 const regionLines = ep.allRegions.map((id) => {
-                  const name = HEAD_REGION_MAP[id]?.label ?? id;
+                  const name = getHeadRegionLabelLoc(id, locale);
                   const rl = ep.regionLevels?.[id];
                   return rl ? `${name} (${rl}/10)` : name;
                 });
-                const symLabels = (ep.symptoms ?? []).map(
-                  (id) => CLINICAL_SYMPTOM_MAP[id]?.label ?? id
+                const symLabels = (ep.symptoms ?? []).map((id) =>
+                  getSymptomLabelLoc(id, locale)
                 );
                 const regionAndSymParts: string[] = [];
                 if (regionLines.length > 0) {
@@ -2041,11 +2131,16 @@ export function HeadachePdfReport({
                 }
                 if (ep.impairment) {
                   regionAndSymParts.push(
-                    `Alltag: ${IMPAIRMENT_LABELS[ep.impairment]}`
+                    `${translate(locale, "Alltag:", "Daily life:")} ${getImpairmentLabelLoc(
+                      ep.impairment,
+                      locale
+                    )}`
                   );
                 }
                 if (symLabels.length > 0) {
-                  regionAndSymParts.push(`Sympt.: ${symLabels.join(", ")}`);
+                  regionAndSymParts.push(
+                    `${translate(locale, "Sympt.:", "Sympt.:")} ${symLabels.join(", ")}`
+                  );
                 }
                 const regionAndSymStr =
                   regionAndSymParts.join("\n") || "–";
@@ -2056,15 +2151,15 @@ export function HeadachePdfReport({
                         .map((ev) => {
                           const tag =
                             ev.category === "medication"
-                              ? "[Akut]"
+                              ? translate(locale, "[Akut]", "[Acute]")
                               : ev.category === "prophylaxis"
-                              ? "[Proph.]"
+                              ? translate(locale, "[Proph.]", "[Proph.]")
                               : ev.category === "relief"
-                              ? "[Hilfe]"
+                              ? translate(locale, "[Hilfe]", "[Relief]")
                               : ev.category === "nutrition"
-                              ? "[Ern.]"
-                              : "[Ausl.]";
-                          return `${fmtTime(ev.occurredAt)} ${tag} ${ev.label}${
+                              ? translate(locale, "[Ern.]", "[Nutr.]")
+                              : translate(locale, "[Ausl.]", "[Trigger]");
+                          return `${fmtTime(ev.occurredAt, locale)} ${tag} ${ev.label}${
                             ev.dosage ? ` (${ev.dosage})` : ""
                           }`;
                         })
@@ -2075,7 +2170,7 @@ export function HeadachePdfReport({
                   <View key={ep.id} style={styles.tableRow} wrap={false}>
                     <View style={styles.colDate}>
                       <Text style={{ fontFamily: "Helvetica-Bold" }}>
-                        {fmtDateTime(ep.startedAt)}
+                        {fmtDateTime(ep.startedAt, locale)}
                       </Text>
                       <Text
                         style={{
@@ -2088,15 +2183,18 @@ export function HeadachePdfReport({
                             : "#c2410c",
                         }}
                       >
-                        [{toWinAnsi(HEADACHE_TYPE_MAP[normalizeHeadacheType(ep.headacheType)].shortLabel)}]
+                        [{toWinAnsi(getHeadacheTypeLoc(normalizeHeadacheType(ep.headacheType), locale).shortLabel)}]
                       </Text>
                       <Text style={{ color: "#475569" }}>
-                        Ende: {ep.endedAt ? fmtDateTime(ep.endedAt) : "Aktiv"}
+                        {translate(locale, "Ende:", "End:")}{" "}
+                        {ep.endedAt
+                          ? fmtDateTime(ep.endedAt, locale)
+                          : translate(locale, "Aktiv", "Active")}
                       </Text>
                       <Text style={{ color: "#64748b" }}>
                         {ep.endedAt
-                          ? fmtDuration(ep.durationMinutes)
-                          : `aktiv (${fmtDuration(ep.durationMinutes)})`}{" "}
+                          ? fmtDuration(ep.durationMinutes, locale)
+                          : `${translate(locale, "aktiv", "active")} (${fmtDuration(ep.durationMinutes, locale)})`}{" "}
                         · Max {ep.peakIntensity}/10
                       </Text>
                     </View>
@@ -2115,23 +2213,27 @@ export function HeadachePdfReport({
           {standaloneEvents.length > 0 && (
             <View style={styles.standaloneBox} wrap={false}>
               <Text style={styles.summaryHeading}>
-                Weitere Einträge außerhalb von Attacken (z. B. Prophylaxe, Zyklus,
-                Vorabend-Auslöser · {standaloneEvents.length})
+                {translate(
+                  locale,
+                  "Weitere Einträge außerhalb von Attacken (z. B. Prophylaxe, Zyklus, Vorabend-Auslöser",
+                  "Further entries outside attacks (e.g. prophylaxis, cycle, preceding-day triggers"
+                )}{" "}
+                · {standaloneEvents.length})
               </Text>
               {standaloneEvents.slice(0, 40).map((ev) => {
                 const tag =
                   ev.category === "medication"
-                    ? "[Akut]"
+                    ? translate(locale, "[Akut]", "[Acute]")
                     : ev.category === "prophylaxis"
-                    ? "[Proph.]"
+                    ? translate(locale, "[Proph.]", "[Proph.]")
                     : ev.category === "relief"
-                    ? "[Hilfe]"
+                    ? translate(locale, "[Hilfe]", "[Relief]")
                     : ev.category === "nutrition"
-                    ? "[Ern.]"
-                    : "[Ausl.]";
+                    ? translate(locale, "[Ern.]", "[Nutr.]")
+                    : translate(locale, "[Ausl.]", "[Trigger]");
                 return (
                   <Text key={ev.id} style={styles.summaryLine}>
-                    • {fmtDateTime(ev.occurredAt)} {tag} {ev.label}
+                    • {fmtDateTime(ev.occurredAt, locale)} {tag} {ev.label}
                     {ev.dosage ? ` (${ev.dosage})` : ""}
                     {ev.notes ? ` – ${ev.notes}` : ""}
                   </Text>
@@ -2139,14 +2241,17 @@ export function HeadachePdfReport({
               })}
               {standaloneEvents.length > 40 && (
                 <Text style={styles.summaryMuted}>
-                  … sowie {standaloneEvents.length - 40} weitere Einträge im
-                  Zeitraum.
+                  {translate(
+                    locale,
+                    `… sowie ${standaloneEvents.length - 40} weitere Einträge im Zeitraum.`,
+                    `… plus ${standaloneEvents.length - 40} further entries in the period.`
+                  )}
                 </Text>
               )}
             </View>
           )}
 
-          <PdfFooter patientName={patientName} />
+          <PdfFooter patientName={patientName} locale={locale} />
         </Page>
       )}
 
@@ -2156,18 +2261,25 @@ export function HeadachePdfReport({
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>
-                Anhang: KI-gestützte Kausalitäts- &amp; Musteranalyse
+                {translate(
+                  locale,
+                  "Anhang: KI-gestützte Kausalitäts- & Musteranalyse",
+                  "Appendix: AI-supported causality & pattern analysis"
+                )}
               </Text>
               <Text style={styles.subtitle}>
-                Patient:in: {patientName}
-                {birthDateDe ? ` (geb. ${birthDateDe})` : ""} · Analyse-Zeitraum:{" "}
-                {fmtDate(aiAnalysis.fromIso)} bis {fmtDate(aiAnalysis.toIso)} (
-                {aiAnalysis.episodeCount} Episoden)
+                {translate(locale, "Patient:in:", "Patient:")} {patientName}
+                {birthDateDe ? ` (${translate(locale, "geb.", "b.")} ${birthDateDe})` : ""} ·{" "}
+                {translate(locale, "Analyse-Zeitraum:", "Analysis period:")}{" "}
+                {fmtDate(aiAnalysis.fromIso, locale)} {translate(locale, "bis", "to")}{" "}
+                {fmtDate(aiAnalysis.toIso, locale)} (
+                {aiAnalysis.episodeCount} {translate(locale, "Episoden", "episodes")})
               </Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={styles.metaRight}>
-                Erstellt am {fmtDateTime(aiAnalysis.createdAt)}
+                {translate(locale, "Erstellt am", "Created on")}{" "}
+                {fmtDateTime(aiAnalysis.createdAt, locale)}
               </Text>
               <Text style={styles.metaRight}>
                 Agent: {toWinAnsi(aiAnalysis.providerLabel)} ({toWinAnsi(aiAnalysis.model)})
@@ -2177,13 +2289,21 @@ export function HeadachePdfReport({
 
           <View style={styles.aiNoticeBox}>
             <Text style={{ fontSize: 7.5, color: "#075985", lineHeight: 1.35 }}>
-              <Text style={{ fontFamily: "Helvetica-Bold" }}>Hinweis zur Einordnung: </Text>
-              {toWinAnsi(aiAnalysis.report.disclaimer)} Die statistischen Primärdaten und
-              Original-Einträge befinden sich auf den vorangehenden Seiten dieses Berichts.
+              <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                {translate(locale, "Hinweis zur Einordnung: ", "Note on interpretation: ")}
+              </Text>
+              {toWinAnsi(aiAnalysis.report.disclaimer)}{" "}
+              {translate(
+                locale,
+                "Die statistischen Primärdaten und Original-Einträge befinden sich auf den vorangehenden Seiten dieses Berichts.",
+                "The statistical primary data and original entries are on the preceding pages of this report."
+              )}
             </Text>
             {aiAnalysis.customQuestion && (
               <Text style={{ fontSize: 7.5, color: "#0f172a", marginTop: 3 }}>
-                <Text style={{ fontFamily: "Helvetica-Bold" }}>Fragestellung: </Text>
+                <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                  {translate(locale, "Fragestellung: ", "Question: ")}
+                </Text>
                 {`"${toWinAnsi(aiAnalysis.customQuestion)}"`}
               </Text>
             )}
@@ -2199,7 +2319,7 @@ export function HeadachePdfReport({
                   marginBottom: 2,
                 }}
               >
-                Wichtige Warnhinweise (SNOOP10 / MOH)
+                {translate(locale, "Wichtige Warnhinweise (SNOOP10 / MOH)", "Important warning signs (SNOOP10 / MOH)")}
               </Text>
               {aiAnalysis.report.redFlags.map((flag, i) => (
                 <Text key={`rf-${i}`} style={{ fontSize: 7.5, color: "#7f1d1d", marginBottom: 1.5 }}>
@@ -2219,10 +2339,11 @@ export function HeadachePdfReport({
               }}
             >
               <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: "#0369a1" }}>
-                Neurologische Gesamteinschätzung
+                {translate(locale, "Neurologische Gesamteinschätzung", "Overall neurological assessment")}
               </Text>
               <Text style={{ fontSize: 7.4, fontFamily: "Helvetica-Bold", color: "#334155" }}>
-                Datenqualität: {toWinAnsi(aiAnalysis.report.dataQuality.rating)}
+                {translate(locale, "Datenqualität:", "Data quality:")}{" "}
+                {toWinAnsi(aiAnalysis.report.dataQuality.rating)}
               </Text>
             </View>
             <Text style={{ fontSize: 8, color: "#0f172a", lineHeight: 1.4 }}>
@@ -2247,7 +2368,11 @@ export function HeadachePdfReport({
                   marginTop: 2,
                 }}
               >
-                Mögliche Kausalitäten – sortiert nach kalibrierter Wahrscheinlichkeit (%)
+                {translate(
+                  locale,
+                  "Mögliche Kausalitäten – sortiert nach kalibrierter Wahrscheinlichkeit (%)",
+                  "Possible causalities – sorted by calibrated probability (%)"
+                )}
               </Text>
               {aiAnalysis.report.hypotheses.map((h) => {
                 const barColor =
@@ -2286,23 +2411,29 @@ export function HeadachePdfReport({
                       />
                     </View>
                     <Text style={{ fontSize: 7, color: "#475569", marginBottom: 3 }}>
-                      {PDF_AI_CATEGORY_LABELS[h.category] ?? h.category} ·{" "}
-                      {PDF_AI_DIRECTION_LABELS[h.direction] ?? h.direction} ·{" "}
-                      {PDF_AI_EVIDENCE_LABELS[h.evidenceLevel] ?? h.evidenceLevel}
+                      {pdfAiLabel(PDF_AI_CATEGORY_LABELS, h.category, locale)} ·{" "}
+                      {pdfAiLabel(PDF_AI_DIRECTION_LABELS, h.direction, locale)} ·{" "}
+                      {pdfAiLabel(PDF_AI_EVIDENCE_LABELS, h.evidenceLevel, locale)}
                     </Text>
                     <Text style={{ fontSize: 7.5, color: "#0f172a", marginBottom: 1.5 }}>
-                      <Text style={{ fontFamily: "Helvetica-Bold" }}>Datenbeleg: </Text>
+                      <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                        {translate(locale, "Datenbeleg: ", "Data evidence: ")}
+                      </Text>
                       {toWinAnsi(h.dataEvidence)}
                     </Text>
                     {h.reasoning && (
                       <Text style={{ fontSize: 7.4, color: "#334155", lineHeight: 1.35, marginBottom: 1.5 }}>
-                        <Text style={{ fontFamily: "Helvetica-Bold" }}>Einordnung: </Text>
+                        <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                          {translate(locale, "Einordnung: ", "Assessment: ")}
+                        </Text>
                         {toWinAnsi(h.reasoning)}
                       </Text>
                     )}
                     {h.recommendation && (
                       <Text style={{ fontSize: 7.3, color: "#065f46" }}>
-                        <Text style={{ fontFamily: "Helvetica-Bold" }}>Prüfschritt: </Text>
+                        <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                          {translate(locale, "Prüfschritt: ", "Check step: ")}
+                        </Text>
                         {toWinAnsi(h.recommendation)}
                       </Text>
                     )}
@@ -2317,7 +2448,9 @@ export function HeadachePdfReport({
             <View style={styles.aiTwoCol} wrap={false}>
               {aiAnalysis.report.medicationReview && (
                 <View style={styles.aiColBox}>
-                  <Text style={styles.summaryHeading}>Medikation, Wirksamkeit &amp; MOH-Check</Text>
+                  <Text style={styles.summaryHeading}>
+                    {translate(locale, "Medikation, Wirksamkeit & MOH-Check", "Medication, efficacy & MOH check")}
+                  </Text>
                   <Text style={{ fontSize: 7.4, color: "#334155", lineHeight: 1.38 }}>
                     {toWinAnsi(aiAnalysis.report.medicationReview)}
                   </Text>
@@ -2325,7 +2458,9 @@ export function HeadachePdfReport({
               )}
               {aiAnalysis.report.clinicalPatternHint && (
                 <View style={styles.aiColBox}>
-                  <Text style={styles.summaryHeading}>Klinisches Muster (Gesprächsgrundlage)</Text>
+                  <Text style={styles.summaryHeading}>
+                    {translate(locale, "Klinisches Muster (Gesprächsgrundlage)", "Clinical pattern (basis for discussion)")}
+                  </Text>
                   <Text style={{ fontSize: 7.4, color: "#334155", lineHeight: 1.38 }}>
                     {toWinAnsi(aiAnalysis.report.clinicalPatternHint)}
                   </Text>
@@ -2340,7 +2475,9 @@ export function HeadachePdfReport({
             <View style={styles.aiTwoCol} wrap={false}>
               {aiAnalysis.report.doctorQuestions.length > 0 && (
                 <View style={styles.aiColBox}>
-                  <Text style={styles.summaryHeading}>Fragen für das Arztgespräch</Text>
+                  <Text style={styles.summaryHeading}>
+                    {translate(locale, "Fragen für das Arztgespräch", "Questions for the doctor consultation")}
+                  </Text>
                   {aiAnalysis.report.doctorQuestions.map((q, i) => (
                     <Text key={`dq-${i}`} style={styles.summaryLine}>
                       - {toWinAnsi(q)}
@@ -2350,7 +2487,9 @@ export function HeadachePdfReport({
               )}
               {aiAnalysis.report.nextTrackingSteps.length > 0 && (
                 <View style={styles.aiColBox}>
-                  <Text style={styles.summaryHeading}>Empfehlungen zur Datenschärfung</Text>
+                  <Text style={styles.summaryHeading}>
+                    {translate(locale, "Empfehlungen zur Datenschärfung", "Recommendations to sharpen the data")}
+                  </Text>
                   {aiAnalysis.report.nextTrackingSteps.map((s, i) => (
                     <Text key={`ts-${i}`} style={styles.summaryLine}>
                       - {toWinAnsi(s)}
@@ -2361,7 +2500,7 @@ export function HeadachePdfReport({
             </View>
           )}
 
-          <PdfFooter patientName={patientName} />
+          <PdfFooter patientName={patientName} locale={locale} />
         </Page>
       )}
     </Document>

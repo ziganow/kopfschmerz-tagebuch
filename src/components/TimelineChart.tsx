@@ -2,7 +2,23 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useTranslations, useI18n } from "@/lib/i18n";
+import {
+  useTranslations,
+  useI18n,
+  formatDateTimeLoc,
+  formatDurationLoc,
+  formatMonthKeyLoc,
+  formatShortDateLoc,
+  formatTimeLoc,
+  getHeadacheTypeLoc,
+  getHeadRegionLabelLoc,
+  getImpairmentLabelLoc,
+  getPainLevelInfoLoc,
+  getPressureSystemLabelLoc,
+  getSymptomLabelLoc,
+  getWeatherLabelLoc,
+  translateTagNameLoc,
+} from "@/lib/i18n";
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -42,18 +58,8 @@ import {
 } from "lucide-react";
 import type { EpisodeDto, TimelineAnalyticsDto } from "@/lib/client-types";
 import {
-  formatDateTimeDe,
-  formatDuration,
-  formatShortDateDe,
-  formatTimeDe,
-} from "@/lib/client-types";
-import {
   classifyPressure,
-  CLINICAL_SYMPTOM_MAP,
   getPainLevelInfo,
-  HEAD_REGION_MAP,
-  HEADACHE_TYPE_MAP,
-  IMPAIRMENT_LABELS,
   interpretWmoCode,
   normalizeHeadacheType,
 } from "@/lib/constants";
@@ -75,15 +81,20 @@ import {
 } from "@/lib/preferences";
 import type { DoctorSharePermissions } from "@/lib/doctor-permissions";
 
+function GeoHeatmapLoading() {
+  const { tr } = useI18n();
+  return (
+    <div className="h-72 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] flex items-center justify-center text-xs text-[var(--text-muted)]">
+      {tr("Lade Geo-Karte…", "Loading geo map…")}
+    </div>
+  );
+}
+
 const GeoHeatmap = dynamic(
   () => import("./GeoHeatmap").then((m) => m.GeoHeatmap),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-72 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] flex items-center justify-center text-xs text-[var(--text-muted)]">
-        Lade Geo-Karte…
-      </div>
-    ),
+    loading: () => <GeoHeatmapLoading />,
   }
 );
 
@@ -103,6 +114,7 @@ interface ChartPoint {
   temp: number | null;
   weatherEmoji?: string;
   weatherLabel?: string;
+  weatherCode?: number | null;
   eventLabels?: string[];
   episodeId?: string;
   readingId?: string;
@@ -110,11 +122,11 @@ interface ChartPoint {
 }
 
 const PRESETS = [
-  { days: 1, label: "24 Std" },
-  { days: 7, label: "7 Tage" },
-  { days: 30, label: "30 Tage" },
-  { days: 90, label: "90 Tage" },
-  { days: 365, label: "1 Jahr" },
+  { days: 1, labelDe: "24 Std", labelEn: "24 h" },
+  { days: 7, labelDe: "7 Tage", labelEn: "7 days" },
+  { days: 30, labelDe: "30 Tage", labelEn: "30 days" },
+  { days: 90, labelDe: "90 Tage", labelEn: "90 days" },
+  { days: 365, labelDe: "1 Jahr", labelEn: "1 year" },
 ];
 
 function toDateInputStr(d: Date): string {
@@ -131,7 +143,7 @@ export function TimelineChart({
   onSavePreferences,
 }: TimelineChartProps) {
   const { t } = useTranslations();
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const storageKey = shareToken
     ? `kopf_doctor_prefs_${shareToken.slice(0, 10)}`
     : "kopf_prefs_v1";
@@ -313,6 +325,7 @@ export function TimelineChart({
           temp: number | null;
           pressure: number | null;
           label: string;
+          code: number | null;
         }>,
       };
     }
@@ -348,6 +361,7 @@ export function TimelineChart({
       const wmo = interpretWmoCode(w.weatherCode);
       pt.weatherEmoji = wmo.emoji;
       pt.weatherLabel = w.conditionLabel || wmo.label;
+      pt.weatherCode = w.weatherCode;
       if (w.pressureHpa != null) {
         minP = Math.min(minP, w.pressureHpa);
         maxP = Math.max(maxP, w.pressureHpa);
@@ -375,6 +389,7 @@ export function TimelineChart({
           const wmo = interpretWmoCode(r.weather.weatherCode);
           pt.weatherEmoji = wmo.emoji;
           pt.weatherLabel = r.weather.conditionLabel || wmo.label;
+          pt.weatherCode = r.weather.weatherCode;
           minP = Math.min(minP, r.weather.pressureHpa);
           maxP = Math.max(maxP, r.weather.pressureHpa);
         }
@@ -419,6 +434,7 @@ export function TimelineChart({
       temp: number | null;
       pressure: number | null;
       label: string;
+      code: number | null;
     }> = [];
     if (data.weatherHourly.length > 0) {
       const targetSlots = 8;
@@ -432,6 +448,7 @@ export function TimelineChart({
           temp: w.temperatureC,
           pressure: w.pressureHpa,
           label: w.conditionLabel || wmo.label,
+          code: w.weatherCode,
         });
         if (strip.length >= targetSlots) break;
       }
@@ -552,6 +569,7 @@ export function TimelineChart({
       temp: number | null;
       pressure: number | null;
       label: string;
+      code: number | null;
     }> = [];
     for (let i = 0; i < inView.length; i += step) {
       const w = inView[i];
@@ -562,6 +580,7 @@ export function TimelineChart({
         temp: w.temperatureC,
         pressure: w.pressureHpa,
         label: w.conditionLabel || wmo.label,
+        code: w.weatherCode,
       });
       if (strip.length >= targetSlots) break;
     }
@@ -779,7 +798,9 @@ export function TimelineChart({
           ? "🍽"
           : "⚡";
       const shortName =
-        ev.label.length > 20 ? `${ev.label.slice(0, 19)}…` : ev.label;
+        translateTagNameLoc(ev.label, locale).length > 20
+          ? `${translateTagNameLoc(ev.label, locale).slice(0, 19)}…`
+          : translateTagNameLoc(ev.label, locale);
       combined.push({
         id: ev.id,
         ts,
@@ -848,6 +869,7 @@ export function TimelineChart({
     activeMaxTs,
     activeSpanMs,
     isShortSpan,
+    locale,
   ]);
 
   const effectivePerms = data?.doctorPermissions ?? doctorPermissions;
@@ -887,7 +909,7 @@ export function TimelineChart({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold flex items-center gap-2">
-            <span>Zeitstrahl & Auswertung</span>
+            <span>{tr("Zeitstrahl & Auswertung", "Timeline & analysis")}</span>
             {patientName && (
               <span className="text-xs font-normal text-[var(--text-muted)]">
                 · {patientName}
@@ -895,7 +917,10 @@ export function TimelineChart({
             )}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Schmerzkurve überlagert mit Hoch-/Tiefdruck, Wetter, Medikamenten & Auslösern.
+            {tr(
+              "Schmerzkurve überlagert mit Hoch-/Tiefdruck, Wetter, Medikamenten & Auslösern.",
+              "Pain curve overlaid with high/low pressure, weather, medication & triggers."
+            )}
           </p>
         </div>
 
@@ -909,8 +934,8 @@ export function TimelineChart({
             <FileDown className="w-4 h-4" />
             <span>
               {allowAi && activeAiReportId
-                ? "PDF-Bericht exportieren (+ KI)"
-                : "PDF-Bericht exportieren"}
+                ? tr("PDF-Bericht exportieren (+ KI)", "Export PDF report (+ AI)")
+                : tr("PDF-Bericht exportieren", "Export PDF report")}
             </span>
           </a>
           <ViewHelpButton view={readOnly ? "doctor" : "analytics"} />
@@ -932,7 +957,9 @@ export function TimelineChart({
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>
-                  Detail-Zoom ({formatDateTimeDe(zoomEpisode.startedAt)}) beenden
+                  {tr("Detail-Zoom (", "Detail zoom (")}
+                  {formatDateTimeLoc(zoomEpisode.startedAt, locale)}
+                  {tr(") beenden", ") exit")}
                 </span>
               </button>
             ) : (
@@ -956,7 +983,7 @@ export function TimelineChart({
                       : "bg-[var(--surface-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
                   }`}
                 >
-                  {p.label}
+                  {tr(p.labelDe, p.labelEn)}
                 </button>
               ))
             )}
@@ -965,7 +992,7 @@ export function TimelineChart({
           {!zoomEpisode && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <label className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
-                <span>Von</span>
+                <span>{tr("Von", "From")}</span>
                 <input
                   type="date"
                   value={customFrom}
@@ -978,7 +1005,7 @@ export function TimelineChart({
                 />
               </label>
               <label className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
-                <span>Bis</span>
+                <span>{tr("Bis", "To")}</span>
                 <input
                   type="date"
                   value={customTo}
@@ -996,33 +1023,33 @@ export function TimelineChart({
 
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
           <span className="text-[11px] text-[var(--text-muted)] mr-1">
-            Kopfschmerzart (separat auswerten):
+            {tr("Kopfschmerzart (separat auswerten):", "Headache type (analyse separately):")}
           </span>
           {(
             [
-              { id: "all", label: "Alle Arten", color: "var(--brand)" },
+              { id: "all", label: tr("Alle Arten", "All types"), color: "var(--brand)" },
               {
                 id: "migraine",
                 label:
                   data?.stats.typeBreakdown && headacheTypeFilter === "all"
-                    ? `Migräne (${data.stats.typeBreakdown.migraineAll.episodes})`
-                    : "Migräne (inkl. Aura)",
+                    ? `${tr("Migräne", "Migraine")} (${data.stats.typeBreakdown.migraineAll.episodes})`
+                    : tr("Migräne (inkl. Aura)", "Migraine (incl. aura)"),
                 color: "#d946ef",
               },
               {
                 id: "headache",
                 label:
                   data?.stats.typeBreakdown && headacheTypeFilter === "all"
-                    ? `Kopfschmerz (${data.stats.typeBreakdown.headache.episodes})`
-                    : "Normaler Kopfschmerz",
+                    ? `${tr("Kopfschmerz", "Headache")} (${data.stats.typeBreakdown.headache.episodes})`
+                    : tr("Normaler Kopfschmerz", "Normal headache"),
                 color: "#f97316",
               },
               {
                 id: "cluster",
                 label:
                   data?.stats.typeBreakdown && headacheTypeFilter === "all"
-                    ? `Cluster (${data.stats.typeBreakdown.cluster.episodes})`
-                    : "Cluster",
+                    ? `${tr("Cluster", "Cluster")} (${data.stats.typeBreakdown.cluster.episodes})`
+                    : tr("Cluster", "Cluster"),
                 color: "#ef4444",
               },
             ] as const
@@ -1058,7 +1085,7 @@ export function TimelineChart({
 
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
           <span className="text-[11px] text-[var(--text-muted)] mr-1">
-            Überlagerungen (auch für PDF):
+            {tr("Überlagerungen (auch für PDF):", "Overlays (also for PDF):")}
           </span>
           <button
             type="button"
@@ -1071,7 +1098,7 @@ export function TimelineChart({
             }`}
           >
             <CloudSun className="w-3.5 h-3.5" />
-            <span>Wetter / Luftdruck</span>
+            <span>{tr("Wetter / Luftdruck", "Weather / Air pressure")}</span>
           </button>
 
           <button
@@ -1085,7 +1112,7 @@ export function TimelineChart({
             }`}
           >
             <Pill className="w-3.5 h-3.5" />
-            <span>Medikamente & Hilfen</span>
+            <span>{tr("Medikamente & Hilfen", "Medication & reliefs")}</span>
           </button>
 
           {allowTriggers && (
@@ -1100,7 +1127,7 @@ export function TimelineChart({
               }`}
             >
               <Utensils className="w-3.5 h-3.5" />
-              <span>Ernährung & Auslöser</span>
+              <span>{tr("Ernährung & Auslöser", "Nutrition & triggers")}</span>
             </button>
           )}
         </div>
@@ -1119,31 +1146,31 @@ export function TimelineChart({
             <div className="text-xs text-[var(--text-muted)] flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5 text-orange-400" />
               {headacheTypeFilter === "migraine"
-                ? "Migränetage (MMD)"
+                ? tr("Migränetage (MMD)", "Migraine days (MMD)")
                 : headacheTypeFilter === "headache"
-                ? "Normale KS-Tage"
+                ? tr("Normale KS-Tage", "Normal headache days")
                 : headacheTypeFilter === "cluster"
-                ? "Cluster-Tage"
-                : "Kopfschmerztage"}
+                ? tr("Cluster-Tage", "Cluster days")
+                : tr("Kopfschmerztage", "Headache days")}
             </div>
             <div className="text-2xl font-bold mt-1">{data.stats.headacheDays}</div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              {data.stats.episodeCount} Attacke(n)
+              {data.stats.episodeCount} {tr("Attacke(n)", "attack(s)")}
               {data.stats.headacheDaysPer30 != null
-                ? ` · Ø ${data.stats.headacheDaysPer30} / 30 T.`
+                ? ` · Ø ${data.stats.headacheDaysPer30} / ${tr("30 T.", "30 d")}`
                 : ""}
             </div>
             {headacheTypeFilter === "all" && data.stats.typeBreakdown && (
               <div className="flex flex-wrap gap-1 mt-1.5 text-[10px]">
                 <span className="rounded px-1.5 py-0.5 font-semibold bg-fuchsia-500/15 border border-fuchsia-500/35 text-fuchsia-300">
-                  Migräne: {data.stats.typeBreakdown.migraineAll.days} T.
+                  {tr("Migräne:", "Migraine:")} {data.stats.typeBreakdown.migraineAll.days} {tr("T.", "d")}
                 </span>
                 <span className="rounded px-1.5 py-0.5 font-semibold bg-orange-500/15 border border-orange-500/35 text-orange-300">
-                  Normal: {data.stats.typeBreakdown.headache.days} T.
+                  {tr("Normal:", "Normal:")} {data.stats.typeBreakdown.headache.days} {tr("T.", "d")}
                 </span>
                 {data.stats.typeBreakdown.cluster.days > 0 && (
                   <span className="rounded px-1.5 py-0.5 font-semibold bg-red-500/15 border border-red-500/35 text-red-300">
-                    Cluster: {data.stats.typeBreakdown.cluster.days} T.
+                    {tr("Cluster:", "Cluster:")} {data.stats.typeBreakdown.cluster.days} {tr("T.", "d")}
                   </span>
                 )}
               </div>
@@ -1160,15 +1187,18 @@ export function TimelineChart({
             <div className="text-xs text-[var(--text-muted)] flex items-center justify-between gap-1">
               <span className="inline-flex items-center gap-1">
                 <Pill className="w-3.5 h-3.5 text-sky-400" />
-                Akutmed.-Tage
+                {tr("Akutmed.-Tage", "Acute med. days")}
               </span>
               {data.stats.mohRisk && data.stats.mohRisk !== "none" && (
                 <span
-                  title="Erhöhte Akutmedikationsfrequenz (ICHD-3 8.2: Triptane/Kombi >= 10 T./Mon., einfache Analgetika >= 15 T./Mon.)"
+                  title={tr(
+                    "Erhöhte Akutmedikationsfrequenz (ICHD-3 8.2: Triptane/Kombi >= 10 T./Mon., einfache Analgetika >= 15 T./Mon.)",
+                    "Increased acute medication frequency (ICHD-3 8.2: triptans/combination >= 10 days/month, simple analgesics >= 15 days/month)"
+                  )}
                   className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"
                 >
                   <AlertTriangle className="w-2.5 h-2.5" />
-                  MOH prüfen
+                  {tr("MOH prüfen", "Check MOH")}
                 </span>
               )}
             </div>
@@ -1176,20 +1206,20 @@ export function TimelineChart({
               {data.stats.medicationDays}
               {data.stats.medicationDaysPer30 != null && (
                 <span className="text-xs font-normal text-[var(--text-muted)] ml-1.5">
-                  (Ø {data.stats.medicationDaysPer30} / 30 T.)
+                  (Ø {data.stats.medicationDaysPer30} / {tr("30 T.", "30 d")})
                 </span>
               )}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              Tript./Kombi: {data.stats.triptanComboDays ?? 0} (&lt;10) · Einf.:{" "}
-              {data.stats.simpleAnalgesicDays ?? 0} (&lt;15)
+              {tr("Tript./Kombi:", "Tript./combo:")} {data.stats.triptanComboDays ?? 0} (&lt;10) ·{" "}
+              {tr("Einf.:", "Simple:")} {data.stats.simpleAnalgesicDays ?? 0} (&lt;15)
             </div>
           </div>
 
           <div className="card p-3.5">
             <div className="text-xs text-[var(--text-muted)] flex items-center gap-1">
               <Activity className="w-3.5 h-3.5 text-rose-400" />
-              Ø / Max Stärke
+              {tr("Ø / Max Stärke", "Ø / max intensity")}
             </div>
             <div className="text-2xl font-bold mt-1">
               {data.stats.avgPeakIntensity}{" "}
@@ -1198,26 +1228,29 @@ export function TimelineChart({
               </span>
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              NRS 0–10 (Spitze pro Episode)
+              {tr("NRS 0–10 (Spitze pro Episode)", "NRS 0–10 (peak per episode)")}
             </div>
           </div>
 
           <div className="card p-3.5">
             <div className="text-xs text-[var(--text-muted)] flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-sky-400" />
-              Ø / Median Dauer
+              {tr("Ø / Median Dauer", "Ø / median duration")}
             </div>
             <div className="text-2xl font-bold mt-1">
               {data.stats.closedEpisodeCount === 0
                 ? "–"
-                : formatDuration(data.stats.avgDurationMinutes)}
+                : formatDurationLoc(data.stats.avgDurationMinutes, locale)}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
               {data.stats.closedEpisodeCount === 0
-                ? "nur aktive Episode(n)"
-                : `Median: ${formatDuration(data.stats.medianDurationMinutes ?? data.stats.avgDurationMinutes)}${
+                ? tr("nur aktive Episode(n)", "active episode(s) only")
+                : `${tr("Median:", "Median:")} ${formatDurationLoc(
+                    data.stats.medianDurationMinutes ?? data.stats.avgDurationMinutes,
+                    locale
+                  )}${
                     (data.stats.openEpisodeCount ?? 0) > 0
-                      ? ` · ${data.stats.openEpisodeCount} aktiv`
+                      ? ` · ${data.stats.openEpisodeCount} ${tr("aktiv", "active")}`
                       : ""
                   }`}
             </div>
@@ -1235,15 +1268,21 @@ export function TimelineChart({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-col gap-0.5">
             <div className="font-semibold">
-              Zeitstrahl: Schmerzkurve (0–10)
-              {showWeather ? " + Luftdruck (hPa)" : ""}
+              {tr("Zeitstrahl: Schmerzkurve (0–10)", "Timeline: pain curve (0–10)")}
+              {showWeather
+                ? tr(" + Luftdruck (hPa)", " + air pressure (hPa)")
+                : ""}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
               {isZoomed
-                ? `Ausschnitt: ${formatDateTimeDe(
-                    new Date(activeMinTs).toISOString()
-                  )} – ${formatDateTimeDe(new Date(activeMaxTs).toISOString())}`
-                : "Tipp: Punkt anklicken für Kopfbereiche unten · Bereich aufziehen oder + / − zum Zoomen"}
+                ? `${tr("Ausschnitt:", "Range:")} ${formatDateTimeLoc(
+                    new Date(activeMinTs).toISOString(),
+                    locale
+                  )} – ${formatDateTimeLoc(new Date(activeMaxTs).toISOString(), locale)}`
+                : tr(
+                    "Tipp: Punkt anklicken für Kopfbereiche unten · Bereich aufziehen oder + / − zum Zoomen",
+                    "Tip: click a point for head regions below · drag a range or use + / − to zoom"
+                  )}
             </div>
           </div>
 
@@ -1252,8 +1291,8 @@ export function TimelineChart({
               type="button"
               onClick={() => handlePan(-1)}
               disabled={!isZoomed || activeMinTs <= minTs}
-              aria-label="Nach links verschieben"
-              title="Früherer Ausschnitt"
+              aria-label={tr("Nach links verschieben", "Pan left")}
+              title={tr("Früherer Ausschnitt", "Earlier range")}
               className="rounded-lg p-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] disabled:opacity-35 transition"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -1262,8 +1301,8 @@ export function TimelineChart({
               type="button"
               onClick={handleZoomOut}
               disabled={!isZoomed}
-              aria-label="Herauszoomen"
-              title="Herauszoomen"
+              aria-label={tr("Herauszoomen", "Zoom out")}
+              title={tr("Herauszoomen", "Zoom out")}
               className="rounded-lg p-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] disabled:opacity-35 transition"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -1272,8 +1311,8 @@ export function TimelineChart({
               type="button"
               onClick={handleZoomIn}
               disabled={activeSpanMs <= 15 * 60 * 1000}
-              aria-label="Hineinzoomen"
-              title="Hineinzoomen"
+              aria-label={tr("Hineinzoomen", "Zoom in")}
+              title={tr("Hineinzoomen", "Zoom in")}
               className="rounded-lg p-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] disabled:opacity-35 transition"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -1282,8 +1321,8 @@ export function TimelineChart({
               type="button"
               onClick={() => handlePan(1)}
               disabled={!isZoomed || activeMaxTs >= maxTs}
-              aria-label="Nach rechts verschieben"
-              title="Späterer Ausschnitt"
+              aria-label={tr("Nach rechts verschieben", "Pan right")}
+              title={tr("Späterer Ausschnitt", "Later range")}
               className="rounded-lg p-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] disabled:opacity-35 transition"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -1304,34 +1343,34 @@ export function TimelineChart({
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-1">
             <span className="w-3 h-2 rounded-sm bg-orange-500 inline-block" />
-            Schmerz (NRS)
+            {tr("Schmerz (NRS)", "Pain (NRS)")}
           </span>
           {showWeather && (
             <span className="inline-flex items-center gap-1">
               <span className="w-3 h-0.5 bg-sky-400 inline-block" />
-              Meereshöhen-Luftdruck (hPa, MSLP)
+              {tr("Meereshöhen-Luftdruck (hPa, MSLP)", "Sea-level pressure (hPa, MSLP)")}
             </span>
           )}
           {showMeds && (
             <>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
-                Akutmedikation
+                {tr("Akutmedikation", "Acute medication")}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-teal-400 inline-block" />
-                Prophylaxe
+                {tr("Prophylaxe", "Prophylaxis")}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-                Hilfe
+                {tr("Hilfe", "Relief")}
               </span>
             </>
           )}
           {showTriggers && (
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-violet-400 inline-block" />
-              Ernährung / Auslöser
+              {tr("Ernährung / Auslöser", "Nutrition / triggers")}
             </span>
           )}
         </div>
@@ -1393,8 +1432,8 @@ export function TimelineChart({
                   tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                   tickFormatter={(val: number) =>
                     isShortSpan
-                      ? formatTimeDe(new Date(val).toISOString())
-                      : formatShortDateDe(new Date(val).toISOString())
+                      ? formatTimeLoc(new Date(val).toISOString(), locale)
+                      : formatShortDateLoc(new Date(val).toISOString(), locale)
                   }
                 />
 
@@ -1450,7 +1489,7 @@ export function TimelineChart({
                     return (
                       <div className="rounded-xl p-3 bg-[var(--surface)] border border-[var(--border)] shadow-xl text-xs max-w-xs">
                         <div className="font-bold mb-1">
-                          {formatDateTimeDe(new Date(tsNum).toISOString())}
+                          {formatDateTimeLoc(new Date(tsNum).toISOString(), locale)}
                         </div>
                         {pt.pain !== null && (
                           <div className="flex items-center gap-1.5">
@@ -1462,24 +1501,31 @@ export function TimelineChart({
                             />
                             <span>
                               {pt.headacheType
-                                ? HEADACHE_TYPE_MAP[
-                                    normalizeHeadacheType(pt.headacheType)
-                                  ].shortLabel
-                                : "Schmerz"}
+                                ? getHeadacheTypeLoc(
+                                    normalizeHeadacheType(pt.headacheType),
+                                    locale
+                                  ).shortLabel
+                                : tr("Schmerz", "Pain")}
                               :{" "}
                               <strong>
-                                {pt.pain}/10 ({getPainLevelInfo(pt.pain).label})
+                                {pt.pain}/10 ({getPainLevelInfoLoc(pt.pain, locale).label})
                               </strong>
                             </span>
                           </div>
                         )}
                         {showWeather && pt.pressure != null && (
                           <div className="text-sky-400 mt-1">
-                            Luftdruck: <strong>{Math.round(pt.pressure)} hPa</strong> (
-                            {classifyPressure(pt.pressure).label})
+                            {tr("Luftdruck:", "Air pressure:")}{" "}
+                            <strong>{Math.round(pt.pressure)} hPa</strong> (
+                            {getPressureSystemLabelLoc(
+                              classifyPressure(pt.pressure).system,
+                              locale
+                            )}
+                            )
                             {pt.weatherEmoji && (
                               <span className="ml-1.5 text-[var(--text)]">
-                                {pt.weatherEmoji} {pt.weatherLabel}
+                                {pt.weatherEmoji}{" "}
+                                {getWeatherLabelLoc(pt.weatherCode, pt.weatherLabel, locale).label}
                                 {pt.temp != null ? ` ${Math.round(pt.temp)}°C` : ""}
                               </span>
                             )}
@@ -1498,7 +1544,8 @@ export function TimelineChart({
                                   : ev.category === "nutrition"
                                   ? "🍽"
                                   : "⚡"}{" "}
-                                {formatTimeDe(ev.occurredAt)} {ev.label}
+                                {formatTimeLoc(ev.occurredAt, locale)}{" "}
+                                {translateTagNameLoc(ev.label, locale)}
                                 {ev.dosage ? ` (${ev.dosage})` : ""}
                               </div>
                             ))}
@@ -1728,12 +1775,12 @@ export function TimelineChart({
               <div
                 key={w.ts}
                 className="rounded-lg py-1.5 px-1 bg-[var(--surface-elevated)] text-[11px]"
-                title={`${formatDateTimeDe(new Date(w.ts).toISOString())}: ${w.label}`}
+                title={`${formatDateTimeLoc(new Date(w.ts).toISOString(), locale)}: ${getWeatherLabelLoc(w.code, w.label, locale).label}`}
               >
                 <div className="text-[10px] text-[var(--text-muted)]">
                   {isShortSpan
-                    ? formatTimeDe(new Date(w.ts).toISOString())
-                    : formatShortDateDe(new Date(w.ts).toISOString())}
+                    ? formatTimeLoc(new Date(w.ts).toISOString(), locale)
+                    : formatShortDateLoc(new Date(w.ts).toISOString(), locale)}
                 </div>
                 <div className="text-base leading-tight">{w.emoji}</div>
                 <div className="font-medium">
@@ -1758,11 +1805,12 @@ export function TimelineChart({
               <h3 className="text-sm font-bold">
                 {selectedEpisodeLive
                   ? selectedReadingLive
-                    ? `Messpunkt ${formatTimeDe(selectedReadingLive.recordedAt)} · ${selectedReadingLive.intensity}/10`
-                    : `Schmerzbereich · Episode vom ${formatDateTimeDe(
-                        selectedEpisodeLive.startedAt
+                    ? `${tr("Messpunkt", "Reading point")} ${formatTimeLoc(selectedReadingLive.recordedAt, locale)} · ${selectedReadingLive.intensity}/10`
+                    : `${tr("Schmerzbereich · Episode vom", "Pain area · episode from")} ${formatDateTimeLoc(
+                        selectedEpisodeLive.startedAt,
+                        locale
                       )}`
-                  : "Betroffene Kopfbereiche (Heatmap)"}
+                  : tr("Betroffene Kopfbereiche (Heatmap)", "Affected head regions (heatmap)")}
               </h3>
               {selectedEpisodeLive && (
                 <button
@@ -1774,7 +1822,7 @@ export function TimelineChart({
                   }}
                   className="text-[11px] text-[var(--brand)] hover:underline shrink-0"
                 >
-                  Alle zeigen
+                  {tr("Alle zeigen", "Show all")}
                 </button>
               )}
             </div>
@@ -1789,7 +1837,10 @@ export function TimelineChart({
                 {selectedEpisodeLive.readings.some((r) => r.regions.length > 0) ? (
                   <div className="flex flex-col gap-1.5 text-xs">
                     <div className="text-[11px] text-[var(--text-muted)]">
-                      Messpunkt anklicken für exakte Momentaufnahme am Kopf:
+                      {tr(
+                        "Messpunkt anklicken für exakte Momentaufnahme am Kopf:",
+                        "Click a reading point for an exact snapshot on the head:"
+                      )}
                     </div>
                     {selectedEpisodeLive.readings
                       .filter((r) => r.intensity > 0 || r.regions.length > 0)
@@ -1809,7 +1860,7 @@ export function TimelineChart({
                             }`}
                           >
                             <span className="text-[var(--text-muted)]">
-                              {formatTimeDe(r.recordedAt)} ·{" "}
+                              {formatTimeLoc(r.recordedAt, locale)} ·{" "}
                               <strong
                                 style={{
                                   color: getPainLevelInfo(r.intensity).color,
@@ -1822,12 +1873,12 @@ export function TimelineChart({
                               {r.regions.length > 0
                                 ? r.regions
                                     .map((id) => {
-                                      const name = HEAD_REGION_MAP[id]?.label ?? id;
+                                      const name = getHeadRegionLabelLoc(id, locale);
                                       const rl = r.regionLevels?.[id];
                                       return rl ? `${name} (${rl})` : name;
                                     })
                                     .join(", ")
-                                : "Keine Bereiche"}
+                                : tr("Keine Bereiche", "No regions")}
                             </span>
                           </button>
                         );
@@ -1835,9 +1886,15 @@ export function TimelineChart({
                   </div>
                 ) : (
                   <p className="text-xs text-center text-[var(--text-muted)]">
-                    Für diese Episode wurden noch keine Kopfbereiche markiert.
+                    {tr(
+                      "Für diese Episode wurden noch keine Kopfbereiche markiert.",
+                      "No head regions have been marked for this episode yet."
+                    )}
                     {!readOnly &&
-                      " Du kannst sie jederzeit unter Verlauf → Bearbeiten nachtragen."}
+                      tr(
+                        " Du kannst sie jederzeit unter Verlauf → Bearbeiten nachtragen.",
+                        " You can add them any time under History → Edit."
+                      )}
                   </p>
                 )}
               </>
@@ -1848,7 +1905,7 @@ export function TimelineChart({
                   <PainRegionPictogramGrid regions={data.stats.regionCounts} />
                 ) : (
                   <p className="text-xs text-center text-[var(--text-muted)]">
-                    Keine Bereichsdaten im Zeitraum.
+                    {tr("Keine Bereichsdaten im Zeitraum.", "No region data in the period.")}
                   </p>
                 )}
               </>
@@ -1859,7 +1916,10 @@ export function TimelineChart({
             <div>
               <h3 className="text-sm font-bold flex items-center gap-1.5 mb-2">
                 <Gauge className="w-4 h-4 text-sky-400" />
-                Meereshöhen-Luftdruck (MSLP) bei Attackenbeginn
+                {tr(
+                  "Meereshöhen-Luftdruck (MSLP) bei Attackenbeginn",
+                  "Sea-level pressure (MSLP) at attack onset"
+                )}
               </h3>
               <PressureLabGauge
                 low={data.stats.pressureDistribution.low}
@@ -1868,18 +1928,23 @@ export function TimelineChart({
                 dropping={data.stats.pressureDistribution.dropping}
               />
               <p className="text-[11px] text-[var(--text-muted)] mt-1.5">
-                Beschreibende Häufigkeiten ohne Vergleich zur Basisrate des Gesamtzeitraums (Basisraten-Vergleich siehe unten).
+                {tr(
+                  "Beschreibende Häufigkeiten ohne Vergleich zur Basisrate des Gesamtzeitraums (Basisraten-Vergleich siehe unten).",
+                  "Descriptive frequencies without comparison to the baseline rate of the whole period (baseline comparison see below)."
+                )}
               </p>
             </div>
 
             <div>
               <h3 className="text-sm font-bold mb-2">
-                Akutmedikation, Prophylaxe & Hilfen
+                {tr("Akutmedikation, Prophylaxe & Hilfen", "Acute medication, prophylaxis & reliefs")}
               </h3>
               {data.stats.topMedications.length === 0 &&
               (data.stats.topProphylaxis?.length ?? 0) === 0 &&
               (data.stats.topReliefs?.length ?? 0) === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">Keine im Zeitraum.</p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {tr("Keine im Zeitraum.", "None in the period.")}
+                </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {data.stats.topMedications.map((m) => (
@@ -1887,7 +1952,7 @@ export function TimelineChart({
                       key={`med-${m.label}`}
                       className="rounded-full px-2.5 py-1 text-xs bg-sky-500/15 border border-sky-500/35 text-sky-300"
                     >
-                      💊 {m.label} · <strong>{m.count}×</strong>
+                      💊 {translateTagNameLoc(m.label, locale)} · <strong>{m.count}×</strong>
                     </span>
                   ))}
                   {(data.stats.topProphylaxis ?? []).map((p) => (
@@ -1895,7 +1960,7 @@ export function TimelineChart({
                       key={`proph-${p.label}`}
                       className="rounded-full px-2.5 py-1 text-xs bg-teal-500/15 border border-teal-500/35 text-teal-300"
                     >
-                      🛡️ {p.label} · <strong>{p.count}×</strong>
+                      🛡️ {translateTagNameLoc(p.label, locale)} · <strong>{p.count}×</strong>
                     </span>
                   ))}
                   {(data.stats.topReliefs ?? []).map((r) => (
@@ -1903,7 +1968,7 @@ export function TimelineChart({
                       key={`rel-${r.label}`}
                       className="rounded-full px-2.5 py-1 text-xs bg-emerald-500/15 border border-emerald-500/35 text-emerald-300"
                     >
-                      💚 {r.label} · <strong>{r.count}×</strong>
+                      💚 {translateTagNameLoc(r.label, locale)} · <strong>{r.count}×</strong>
                     </span>
                   ))}
                 </div>
@@ -1913,7 +1978,7 @@ export function TimelineChart({
             {(data.stats.topSymptoms?.length ?? 0) > 0 && (
               <div>
                 <h3 className="text-sm font-bold mb-2">
-                  Begleitsymptome & Charakter (ICHD-3)
+                  {tr("Begleitsymptome & Charakter (ICHD-3)", "Associated symptoms & character (ICHD-3)")}
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {data.stats.topSymptoms!.map((s) => (
@@ -1921,7 +1986,7 @@ export function TimelineChart({
                       key={`sym-${s.id}`}
                       className="rounded-full px-2.5 py-1 text-xs bg-violet-500/15 border border-violet-400/40 text-violet-200"
                     >
-                      {s.label} · <strong>{s.count}×</strong>
+                      {getSymptomLabelLoc(s.id, locale)} · <strong>{s.count}×</strong>
                     </span>
                   ))}
                 </div>
@@ -1930,9 +1995,13 @@ export function TimelineChart({
 
             {allowTriggers && (
               <div>
-                <h3 className="text-sm font-bold mb-2">Häufigste Ernährung & Auslöser</h3>
+                <h3 className="text-sm font-bold mb-2">
+                  {tr("Häufigste Ernährung & Auslöser", "Most frequent nutrition & triggers")}
+                </h3>
                 {data.stats.topTriggersAndNutrition.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">Keine im Zeitraum.</p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {tr("Keine im Zeitraum.", "None in the period.")}
+                  </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {data.stats.topTriggersAndNutrition.map((t) => (
@@ -1940,7 +2009,7 @@ export function TimelineChart({
                         key={t.label}
                         className="rounded-full px-2.5 py-1 text-xs bg-amber-500/15 border border-amber-500/35 text-amber-200"
                       >
-                        {t.label} · <strong>{t.count}×</strong>
+                        {translateTagNameLoc(t.label, locale)} · <strong>{t.count}×</strong>
                       </span>
                     ))}
                   </div>
@@ -1993,25 +2062,28 @@ export function TimelineChart({
           <section className="card p-3.5 sm:p-5 flex flex-col gap-3 w-full max-w-full min-w-0 overflow-hidden">
             <div>
               <h3 className="text-sm font-bold">
-                Monats-Übersicht (DMKG-Standard)
+                {tr("Monats-Übersicht (DMKG-Standard)", "Monthly overview (DMKG standard)")}
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Kalendermonatliche Kopfschmerz- und Akutmedikationstage (ohne Prophylaxe) zur Beurteilung von Chronifizierung und MOH-Risiko.
+                {tr(
+                  "Kalendermonatliche Kopfschmerz- und Akutmedikationstage (ohne Prophylaxe) zur Beurteilung von Chronifizierung und MOH-Risiko.",
+                  "Calendar-month headache and acute-medication days (excluding prophylaxis) to assess chronification and MOH risk."
+                )}
               </p>
             </div>
             <div className="w-full max-w-full overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
-                    <th className="py-2 pr-3 font-semibold">Monat</th>
-                    <th className="py-2 px-2 font-semibold text-right">KS-Tage</th>
-                    <th className="py-2 px-2 font-semibold text-right text-fuchsia-300">Migr. (MMD)</th>
-                    <th className="py-2 px-2 font-semibold text-right text-orange-300">Norm. KS</th>
-                    <th className="py-2 px-2 font-semibold text-right">Attacken</th>
-                    <th className="py-2 px-2 font-semibold text-right">Akutmed.-T.</th>
-                    <th className="py-2 px-2 font-semibold text-right">Tript./Kombi</th>
-                    <th className="py-2 px-2 font-semibold text-right">Einf. Analg.</th>
-                    <th className="py-2 pl-2 font-semibold text-right">Ø / Max NRS</th>
+                    <th className="py-2 pr-3 font-semibold">{tr("Monat", "Month")}</th>
+                    <th className="py-2 px-2 font-semibold text-right">{tr("KS-Tage", "HA days")}</th>
+                    <th className="py-2 px-2 font-semibold text-right text-fuchsia-300">{tr("Migr. (MMD)", "Migr. (MMD)")}</th>
+                    <th className="py-2 px-2 font-semibold text-right text-orange-300">{tr("Norm. KS", "Tension")}</th>
+                    <th className="py-2 px-2 font-semibold text-right">{tr("Attacken", "Attacks")}</th>
+                    <th className="py-2 px-2 font-semibold text-right">{tr("Akutmed.-T.", "Acute-med. d")}</th>
+                    <th className="py-2 px-2 font-semibold text-right">{tr("Tript./Kombi", "Tript./combo")}</th>
+                    <th className="py-2 px-2 font-semibold text-right">{tr("Einf. Analg.", "Simple analg.")}</th>
+                    <th className="py-2 pl-2 font-semibold text-right">{tr("Ø / Max NRS", "Ø / max NRS")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
@@ -2022,7 +2094,7 @@ export function TimelineChart({
                       (m.medicationDays >= 10 && m.triptanComboDays > 0);
                     return (
                       <tr key={m.monthKey}>
-                        <td className="py-2 pr-3 font-medium">{m.monthLabel}</td>
+                        <td className="py-2 pr-3 font-medium">{formatMonthKeyLoc(m.monthKey, locale)}</td>
                         <td className="py-2 px-2 text-right font-semibold">
                           {m.headacheDays}
                         </td>
@@ -2075,17 +2147,23 @@ export function TimelineChart({
             <div>
               <h3 className="text-sm font-bold flex items-center gap-1.5">
                 <Mountain className="w-4 h-4 text-emerald-400" />
-                Höhenverteilung (Höhe über NN & Schmerzstärke)
+                {tr(
+                  "Höhenverteilung (Höhe über NN & Schmerzstärke)",
+                  "Altitude distribution (elevation a.s.l. & pain intensity)"
+                )}
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Beschreibende Verteilung der Messpunkte nach Höhenlage (m ü. NN) – ohne Aufenthaltszeit-Basisrate. Echter Höhenkopfschmerz (ICHD-3) tritt typischerweise erst ab &gt; 2.500 m auf.
+                {tr(
+                  "Beschreibende Verteilung der Messpunkte nach Höhenlage (m ü. NN) – ohne Aufenthaltszeit-Basisrate. Echter Höhenkopfschmerz (ICHD-3) tritt typischerweise erst ab > 2.500 m auf.",
+                  "Descriptive distribution of readings by elevation (m a.s.l.) – without a time-at-altitude baseline. True altitude headache (ICHD-3) typically occurs only above 2,500 m."
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {altitudeScatterData.length > 0 && (
                 <div
                   role="group"
-                  aria-label="Darstellungsart Höhenverteilung"
+                  aria-label={tr("Darstellungsart Höhenverteilung", "Altitude distribution view")}
                   className="inline-flex rounded-xl p-0.5 bg-[var(--surface-elevated)] border border-[var(--border)]"
                 >
                   <button
@@ -2098,7 +2176,7 @@ export function TimelineChart({
                         : "text-[var(--text-muted)] hover:text-[var(--text)]"
                     }`}
                   >
-                    Höhenprofil (Linie)
+                    {tr("Höhenprofil (Linie)", "Elevation profile (line)")}
                   </button>
                   <button
                     type="button"
@@ -2110,7 +2188,7 @@ export function TimelineChart({
                         : "text-[var(--text-muted)] hover:text-[var(--text)]"
                     }`}
                   >
-                    Einzelpunkte
+                    {tr("Einzelpunkte", "Individual points")}
                   </button>
                 </div>
               )}
@@ -2118,13 +2196,13 @@ export function TimelineChart({
                 data.stats.elevationStats.sampleCount > 0 && (
                   <>
                     <span className="rounded-lg px-2.5 py-1 bg-[var(--surface-elevated)] border border-[var(--border)]">
-                      Min: <strong>{data.stats.elevationStats.minM} m</strong>
+                      {tr("Min:", "Min:")} <strong>{data.stats.elevationStats.minM} m</strong>
                     </span>
                     <span className="rounded-lg px-2.5 py-1 bg-[var(--surface-elevated)] border border-[var(--border)]">
-                      Ø: <strong>{data.stats.elevationStats.avgM} m</strong>
+                      {tr("Ø:", "Ø:")} <strong>{data.stats.elevationStats.avgM} m</strong>
                     </span>
                     <span className="rounded-lg px-2.5 py-1 bg-[var(--surface-elevated)] border border-[var(--border)]">
-                      Max: <strong>{data.stats.elevationStats.maxM} m</strong>
+                      {tr("Max:", "Max:")} <strong>{data.stats.elevationStats.maxM} m</strong>
                     </span>
                   </>
                 )}
@@ -2133,7 +2211,10 @@ export function TimelineChart({
 
           {altitudeScatterData.length === 0 ? (
             <div className="rounded-xl p-6 bg-[var(--surface-elevated)] border border-[var(--border)] text-center text-xs text-[var(--text-muted)]">
-              Noch keine Höhendaten im Zeitraum vorhanden. Sobald Episoden mit GPS-Standort oder Standard-Ort gespeichert werden, ermittelt die App automatisch die Höhe über NN.
+              {tr(
+                "Noch keine Höhendaten im Zeitraum vorhanden. Sobald Episoden mit GPS-Standort oder Standard-Ort gespeichert werden, ermittelt die App automatisch die Höhe über NN.",
+                "No elevation data in the period yet. As soon as episodes with a GPS location or default place are saved, the app determines the elevation a.s.l. automatically."
+              )}
             </div>
           ) : (
             <>
@@ -2142,20 +2223,28 @@ export function TimelineChart({
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="inline-flex items-center gap-1">
                       <span className="w-3 h-0.5 bg-orange-500 inline-block" />
-                      Ø Schmerzstärke (NRS)
+                      {tr("Ø Schmerzstärke (NRS)", "Ø pain intensity (NRS)")}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="w-3 h-0.5 border-t border-dashed border-rose-400 inline-block" />
-                      Max NRS
+                      {tr("Max NRS", "Max NRS")}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="w-3 h-2 rounded-sm bg-emerald-500/40 border border-emerald-400 inline-block" />
-                      Höhenniveau (m ü. NN)
+                      {tr("Höhenniveau (m ü. NN)", "Elevation level (m a.s.l.)")}
                     </span>
                   </div>
                   {altitudeLineData.length < 2 && (
                     <span className="text-[11px] text-amber-300/90">
-                      Hinweis: Bisher nur 1 Höhenstufe ({altitudeLineData[0]?.elevationM} m) – Linie verbindet sich automatisch ab 2 verschiedenen Höhen.
+                      {tr(
+                        "Hinweis: Bisher nur 1 Höhenstufe",
+                        "Note: only 1 elevation band so far"
+                      )}{" "}
+                      ({altitudeLineData[0]?.elevationM} m) –{" "}
+                      {tr(
+                        "Linie verbindet sich automatisch ab 2 verschiedenen Höhen.",
+                        "the line connects automatically from 2 different elevations."
+                      )}
                     </span>
                   )}
                 </div>
@@ -2186,7 +2275,10 @@ export function TimelineChart({
                         unit=" m"
                         tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                         label={{
-                          value: "Höhe über NN (m) — tief links → hoch rechts",
+                          value: tr(
+                            "Höhe über NN (m) — tief links → hoch rechts",
+                            "Elevation a.s.l. (m) — low left → high right"
+                          ),
                           position: "insideBottom",
                           offset: -10,
                           fontSize: 11,
@@ -2215,7 +2307,7 @@ export function TimelineChart({
                           return (
                             <div className="rounded-xl p-3 bg-[var(--surface)] border border-[var(--border)] shadow-xl text-xs">
                               <div className="font-bold text-emerald-400">
-                                {pt.elevationM} m ü. NN
+                                {pt.elevationM} {tr("m ü. NN", "m a.s.l.")}
                                 {pt.locations ? ` · ${pt.locations}` : ""}
                               </div>
                               <div className="mt-1 flex items-center gap-1.5">
@@ -2224,14 +2316,18 @@ export function TimelineChart({
                                   style={{ backgroundColor: info.color }}
                                 />
                                 <span>
-                                  Ø Schmerz: <strong>{pt.avgIntensity}/10</strong>
+                                  {tr("Ø Schmerz:", "Ø pain:")} <strong>{pt.avgIntensity}/10</strong>
                                   {pt.count > 1
-                                    ? ` (Min ${pt.minIntensity} · Max ${pt.maxIntensity})`
+                                    ? ` (${tr("Min", "Min")} ${pt.minIntensity} · ${tr("Max", "Max")} ${pt.maxIntensity})`
                                     : ""}
                                 </span>
                               </div>
                               <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                                {pt.count} Messpunkt{pt.count === 1 ? "" : "e"} · Klick zeigt Kopf-Ansicht
+                                {pt.count}{" "}
+                                {pt.count === 1
+                                  ? tr("Messpunkt", "reading point")
+                                  : tr("Messpunkte", "reading points")}{" "}
+                                · {tr("Klick zeigt Kopf-Ansicht", "click shows head view")}
                               </div>
                             </div>
                           );
@@ -2311,12 +2407,12 @@ export function TimelineChart({
                       <XAxis
                         type="number"
                         dataKey="elevationM"
-                        name="Höhe über NN"
+                        name={tr("Höhe über NN", "Elevation a.s.l.")}
                         unit=" m"
                         domain={altitudeDomain}
                         tick={{ fontSize: 11, fill: "var(--text-muted)" }}
                         label={{
-                          value: "Höhe über NN (m)",
+                          value: tr("Höhe über NN (m)", "Elevation a.s.l. (m)"),
                           position: "insideBottom",
                           offset: -10,
                           fontSize: 11,
@@ -2326,7 +2422,7 @@ export function TimelineChart({
                       <YAxis
                         type="number"
                         dataKey="intensity"
-                        name="Schmerzstärke"
+                        name={tr("Schmerzstärke", "Pain intensity")}
                         domain={[0, 10]}
                         ticks={[0, 2, 4, 6, 8, 10]}
                         tick={{ fontSize: 11, fill: "var(--text-muted)" }}
@@ -2337,11 +2433,11 @@ export function TimelineChart({
                         content={({ active, payload }) => {
                           if (!active || !payload || payload.length === 0) return null;
                           const pt = payload[0].payload as (typeof altitudeScatterData)[number];
-                          const info = getPainLevelInfo(pt.intensity);
+                          const info = getPainLevelInfoLoc(pt.intensity, locale);
                           return (
                             <div className="rounded-xl p-3 bg-[var(--surface)] border border-[var(--border)] shadow-xl text-xs">
                               <div className="font-bold">
-                                {pt.elevationM} m ü. NN · {pt.location}
+                                {pt.elevationM} {tr("m ü. NN", "m a.s.l.")} · {pt.location}
                               </div>
                               <div className="mt-1 flex items-center gap-1.5">
                                 <span
@@ -2349,7 +2445,7 @@ export function TimelineChart({
                                   style={{ backgroundColor: info.color }}
                                 />
                                 <span>
-                                  Schmerz:{" "}
+                                  {tr("Schmerz:", "Pain:")}{" "}
                                   <strong>
                                     {pt.intensity}/10 ({info.label})
                                   </strong>
@@ -2357,11 +2453,11 @@ export function TimelineChart({
                               </div>
                               {pt.pressureHpa != null && (
                                 <div className="text-sky-400 mt-0.5">
-                                  Luftdruck: {Math.round(pt.pressureHpa)} hPa
+                                  {tr("Luftdruck:", "Air pressure:")} {Math.round(pt.pressureHpa)} hPa
                                 </div>
                               )}
                               <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                                {formatDateTimeDe(pt.recordedAt)}
+                                {formatDateTimeLoc(pt.recordedAt, locale)}
                               </div>
                             </div>
                           );
@@ -2399,7 +2495,13 @@ export function TimelineChart({
                   {data.stats.elevationStats.bands.map((b) => (
                     <div key={b.id} className="card-elevated p-2.5">
                       <div className="text-[11px] text-[var(--text-muted)]">
-                        {b.label}
+                        {b.id === "elev_low"
+                          ? tr("Tiefland (< 200 m)", "Lowland (< 200 m)")
+                          : b.id === "elev_mid"
+                          ? tr("Hügelland (200–500 m)", "Hills (200–500 m)")
+                          : b.id === "elev_high"
+                          ? tr("Höher (> 500 m)", "Higher (> 500 m)")
+                          : b.label}
                       </div>
                       <div className="mt-1 flex items-baseline justify-between">
                         <span className="text-base font-bold">
@@ -2407,8 +2509,8 @@ export function TimelineChart({
                         </span>
                         <span className="text-[11px] text-[var(--text-muted)]">
                           {b.readingCount > 0
-                            ? `Ø ${b.avgIntensity}/10 (Max ${b.maxIntensity})`
-                            : "keine Daten"}
+                            ? `Ø ${b.avgIntensity}/10 (${tr("Max", "Max")} ${b.maxIntensity})`
+                            : tr("keine Daten", "no data")}
                         </span>
                       </div>
                     </div>
@@ -2426,7 +2528,7 @@ export function TimelineChart({
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-[var(--brand)]" />
-              Geo-Heatmap (Orte der Kopfschmerz-Episoden)
+              {tr("Geo-Heatmap (Orte der Kopfschmerz-Episoden)", "Geo heatmap (locations of headache episodes)")}
             </h3>
             <span className="text-[11px] text-[var(--text-muted)]">
               OpenStreetMap
@@ -2442,28 +2544,32 @@ export function TimelineChart({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold">
-                Alle Episoden im Zeitraum ({data.episodes.length}) – vollständige Daten
+                {tr("Alle Episoden im Zeitraum", "All episodes in the period")} ({data.episodes.length}) –{" "}
+                {tr("vollständige Daten", "complete data")}
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Klick auf eine Episode oder „Detail“ zoomt den Zeitstrahl und zeigt die Schmerzbereiche am Kopf.
+                {tr(
+                  "Klick auf eine Episode oder „Detail“ zoomt den Zeitstrahl und zeigt die Schmerzbereiche am Kopf.",
+                  "Clicking an episode or \u201cDetail\u201d zooms the timeline and shows the pain areas on the head."
+                )}
               </p>
             </div>
             {readOnly && (
               <span className="rounded-full px-2.5 py-0.5 text-[11px] bg-sky-500/15 border border-sky-500/35 text-sky-300">
-                Nur-Lese-Ansicht
+                {tr("Nur-Lese-Ansicht", "Read-only view")}
               </span>
             )}
           </div>
 
           {data.episodes.length === 0 ? (
             <div className="rounded-xl p-6 bg-[var(--surface-elevated)] text-center text-xs text-[var(--text-muted)]">
-              Keine Kopfschmerz-Episoden im gewählten Zeitraum.
+              {tr("Keine Kopfschmerz-Episoden im gewählten Zeitraum.", "No headache episodes in the selected period.")}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
               {data.episodes.map((ep) => {
                 const isSelected = selectedEpisodeLive?.id === ep.id;
-                const peakInfo = getPainLevelInfo(ep.peakIntensity);
+                const peakInfo = getPainLevelInfoLoc(ep.peakIntensity, locale);
                 const w = ep.startWeather;
                 return (
                   <article
@@ -2498,9 +2604,9 @@ export function TimelineChart({
                         </div>
                         <div className="text-xs">
                           <div className="font-bold text-sm flex flex-wrap items-center gap-2">
-                            <span>{formatDateTimeDe(ep.startedAt)}</span>
+                            <span>{formatDateTimeLoc(ep.startedAt, locale)}</span>
                             {(() => {
-                              const ht = HEADACHE_TYPE_MAP[normalizeHeadacheType(ep.headacheType)];
+                              const ht = getHeadacheTypeLoc(normalizeHeadacheType(ep.headacheType), locale);
                               return (
                                 <span
                                   className="rounded-full px-2 py-0.5 text-[10px] font-bold border"
@@ -2515,24 +2621,24 @@ export function TimelineChart({
                               );
                             })()}
                             <span className="font-normal text-[var(--text-muted)]">
-                              bis{" "}
+                              {tr("bis", "to")}{" "}
                               {ep.endedAt
-                                ? formatDateTimeDe(ep.endedAt)
-                                : "läuft noch"}
+                                ? formatDateTimeLoc(ep.endedAt, locale)
+                                : tr("läuft noch", "ongoing")}
                             </span>
                           </div>
                           <div className="text-[var(--text-muted)] mt-0.5 flex flex-wrap items-center gap-2">
                             <span>
-                              Dauer:{" "}
+                              {tr("Dauer:", "Duration:")}{" "}
                               <strong>
                                 {ep.endedAt
-                                  ? formatDuration(ep.durationMinutes)
-                                  : `aktiv (${formatDuration(ep.durationMinutes)})`}
+                                  ? formatDurationLoc(ep.durationMinutes, locale)
+                                  : `${tr("aktiv", "active")} (${formatDurationLoc(ep.durationMinutes, locale)})`}
                               </strong>
                             </span>
                             <span>·</span>
                             <span>
-                              Spitze: <strong>{ep.peakIntensity}/10</strong> (
+                              {tr("Spitze:", "Peak:")} <strong>{ep.peakIntensity}/10</strong> (
                               {peakInfo.label})
                             </span>
                           </div>
@@ -2563,22 +2669,26 @@ export function TimelineChart({
                     {w && (
                       <div className="rounded-lg px-3 py-2 bg-[var(--surface)] border border-[var(--border)] text-xs flex flex-wrap items-center gap-x-4 gap-y-1">
                         <span>
-                          {interpretWmoCode(w.weatherCode).emoji}{" "}
+                          {getWeatherLabelLoc(w.weatherCode, w.conditionLabel, locale).emoji}{" "}
                           <strong>
-                            {w.conditionLabel || interpretWmoCode(w.weatherCode).label}
+                            {getWeatherLabelLoc(w.weatherCode, w.conditionLabel, locale).label}
                           </strong>
                           {w.temperatureC != null
                             ? `, ${w.temperatureC.toFixed(1)} °C`
                             : ""}
                           {w.humidityPct != null
-                            ? `, ${Math.round(w.humidityPct)}% Luftfeuchte`
+                            ? `, ${Math.round(w.humidityPct)}% ${tr("Luftfeuchte", "humidity")}`
                             : ""}
                         </span>
                         {w.pressureHpa != null && (
                           <span className="text-sky-400">
-                            Luftdruck:{" "}
+                            {tr("Luftdruck:", "Air pressure:")}{" "}
                             <strong>{Math.round(w.pressureHpa)} hPa</strong> (
-                            {classifyPressure(w.pressureHpa).label})
+                            {getPressureSystemLabelLoc(
+                              classifyPressure(w.pressureHpa).system,
+                              locale
+                            )}
+                            )
                             {w.pressureDelta3h != null
                               ? ` · Δ3h: ${w.pressureDelta3h > 0 ? "+" : ""}${w.pressureDelta3h} hPa`
                               : ""}
@@ -2600,11 +2710,11 @@ export function TimelineChart({
                     {/* Alle einzelnen Messpunkte mit Bereichs-Leveln & GPS */}
                     <div className="flex flex-col gap-1">
                       <div className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                        Messpunkte ({ep.readings.length})
+                        {tr("Messpunkte", "Reading points")} ({ep.readings.length})
                       </div>
                       <div className="grid grid-cols-1 gap-1">
                         {ep.readings.map((r) => {
-                          const rInfo = getPainLevelInfo(r.intensity);
+                          const rInfo = getPainLevelInfoLoc(r.intensity, locale);
                           return (
                             <div
                               key={r.id}
@@ -2612,7 +2722,7 @@ export function TimelineChart({
                             >
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                                  {formatDateTimeDe(r.recordedAt)}
+                                  {formatDateTimeLoc(r.recordedAt, locale)}
                                 </span>
                                 <span
                                   className="rounded-full px-2 py-0.5 text-[11px] font-bold border"
@@ -2629,7 +2739,7 @@ export function TimelineChart({
                                     {r.regions
                                       .map((id) => {
                                         const name =
-                                          HEAD_REGION_MAP[id]?.label ?? id;
+                                          getHeadRegionLabelLoc(id, locale);
                                         const rl = r.regionLevels?.[id];
                                         return rl ? `${name} (${rl})` : name;
                                       })
@@ -2643,7 +2753,7 @@ export function TimelineChart({
                                   {r.locationLabel ||
                                     `${r.latitude.toFixed(3)}, ${r.longitude.toFixed(3)}`}
                                   {r.elevationM != null
-                                    ? ` · ${Math.round(r.elevationM)} m ü. NN`
+                                    ? ` · ${Math.round(r.elevationM)} ${tr("m ü. NN", "m a.s.l.")}`
                                     : ""}
                                 </span>
                               )}
@@ -2658,7 +2768,7 @@ export function TimelineChart({
                       <div className="flex flex-wrap gap-1.5">
                         {ep.impairment && (
                           <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-amber-500/15 border border-amber-400/40 text-amber-200">
-                            {IMPAIRMENT_LABELS[ep.impairment]}
+                            {getImpairmentLabelLoc(ep.impairment, locale)}
                           </span>
                         )}
                         {(ep.symptoms ?? []).map((symId) => (
@@ -2666,7 +2776,7 @@ export function TimelineChart({
                             key={symId}
                             className="rounded-full px-2.5 py-0.5 text-[11px] bg-violet-500/15 border border-violet-400/35 text-violet-200"
                           >
-                            {CLINICAL_SYMPTOM_MAP[symId]?.label ?? symId}
+                            {getSymptomLabelLoc(symId, locale)}
                           </span>
                         ))}
                       </div>
@@ -2701,8 +2811,8 @@ export function TimelineChart({
                             ) : (
                               <Sparkles className="w-3 h-3" />
                             )}
-                            <span>{formatTimeDe(ev.occurredAt)}</span>
-                            <strong>{ev.label}</strong>
+                            <span>{formatTimeLoc(ev.occurredAt, locale)}</span>
+                            <strong>{translateTagNameLoc(ev.label, locale)}</strong>
                             {ev.dosage && (
                               <span className="opacity-85">({ev.dosage})</span>
                             )}
@@ -2714,7 +2824,7 @@ export function TimelineChart({
                     {/* Notizen */}
                     {ep.notes && (
                       <div className="text-xs text-[var(--text-muted)] bg-[var(--surface)] rounded-lg px-3 py-2 border border-[var(--border)]">
-                        <strong className="text-[var(--text)]">Notiz:</strong>{" "}
+                        <strong className="text-[var(--text)]">{tr("Notiz:", "Note:")}</strong>{" "}
                         {ep.notes}
                       </div>
                     )}

@@ -361,47 +361,25 @@ export interface TimelineAnalyticsDto {
         string,
         Record<string, { count: number; avgIntensity: number; maxIntensity: number }>
       >;
+      weatherLeadTime?: {
+        leadWindowDays: number;
+        sampleEpisodes: number;
+        episodesWithFollowingChange: number;
+        episodePct: number;
+        baselinePct: number | null;
+        riskRatio: number | null;
+        status: "elevated" | "moderate" | "normal" | "insufficient";
+        changeEventCount: number;
+        eventsWithPrecedingEpisode: number;
+        hitRatePct: number | null;
+        byLeadDay: Array<{ days: 1 | 2 | 3; episodes: number }>;
+        summary: string;
+      };
     };
     typeBreakdown?: HeadacheTypeBreakdownDto;
     regionInfluenceMatrix?: RegionInfluenceMatrixDto;
   };
   doctorPermissions?: DoctorSharePermissions;
-}
-
-export function formatDuration(minutes: number): string {
-  if (minutes < 1) return "< 1 Min.";
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m} Min.`;
-  if (m === 0) return `${h} Std.`;
-  return `${h} Std. ${m} Min.`;
-}
-
-export function formatDateTimeDe(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export function formatTimeDe(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString("de-DE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export function formatShortDateDe(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-  });
 }
 
 export function toLocalDateTimeInputValue(iso?: string): string {

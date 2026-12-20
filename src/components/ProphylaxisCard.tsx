@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations, useI18n } from "@/lib/i18n";
+import {
+  useTranslations,
+  useI18n,
+  translateInjectionSiteLoc,
+  getProphylaxisCategoryLabelLoc,
+  formatDateTimeLoc,
+  formatShortDateLoc,
+} from "@/lib/i18n";
 import {
   Syringe,
   Plus,
@@ -21,7 +28,6 @@ import {
   type ProphylaxisCategory,
 } from "@/lib/constants";
 import type { ProphylaxisPlanDto } from "@/lib/client-types";
-import { formatDateTimeDe, formatShortDateDe } from "@/lib/client-types";
 
 interface ProphylaxisCardProps {
   mode: "settings" | "quick";
@@ -40,13 +46,13 @@ function toLocalDateTimeStr(d: Date): string {
 
 export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
   const { t } = useTranslations();
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const [plans, setPlans] = useState<ProphylaxisPlanDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Neues Medikament anlegen (nur in mode="settings")
+  // Create a new medication (only in mode="settings")
   const [showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState("Aimovig (Erenumab)");
   const [category, setCategory] = useState<ProphylaxisCategory>("cgrp_injection");
@@ -57,7 +63,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
   const [notes, setNotes] = useState("");
   const [logInitialDose, setLogInitialDose] = useState(true);
 
-  // Dosis / Spritze dokumentieren
+  // Document dose / injection
   const [dosePlanId, setDosePlanId] = useState<string | null>(null);
   const [doseTime, setDoseTime] = useState(() => toLocalDateTimeStr(new Date()));
   const [doseDosage, setDoseDosage] = useState("");
@@ -98,7 +104,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
     setDosePlanId(plan.id);
     setDoseTime(toLocalDateTimeStr(new Date()));
     setDoseDosage(plan.dosage ?? "");
-    // Automatisch die andere Injektionsseite vorschlagen, wenn zuletzt links/rechts genutzt
+    // Automatically suggest the other injection side if left/right was used last
     const lastSite = plan.doses[0]?.injectionSite;
     const nextIdx = lastSite
       ? (INJECTION_SITES.indexOf(lastSite) + 1) % INJECTION_SITES.length
@@ -131,7 +137,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
       if (res.ok) {
         setShowAddForm(false);
         setNotes("");
-        setMsg(`Langzeit-Therapie „${name.trim()}“ gespeichert.`);
+        setMsg(tr(`Langzeit-Therapie „${name.trim()}“ gespeichert.`, `Long-term therapy "${name.trim()}" saved.`));
         await loadPlans();
         await onChanged?.();
       }
@@ -163,7 +169,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
       });
       if (res.ok) {
         setDosePlanId(null);
-        setMsg(`Gabe für „${plan.name}“ dokumentiert.`);
+        setMsg(tr(`Gabe für „${plan.name}“ dokumentiert.`, `Dose for "${plan.name}" logged.`));
         await loadPlans();
         await onChanged?.();
       }
@@ -219,7 +225,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
     }
   }
 
-  // KOMPAKT-MODUS AUF "JETZT": nur anzeigen, wenn mindestens eine aktive Intervall-Prophylaxe (z. B. Aimovig) existiert
+  // COMPACT MODE ON "NOW": only render when at least one active interval prophylaxis (e.g. Aimovig) exists
   if (mode === "quick") {
     const activeIntervalPlans = plans.filter(
       (p) => !p.endedAt && (p.category === "cgrp_injection" || p.category === "botox" || p.category === "infusion" || (p.intervalDays ?? 0) >= 7)
@@ -256,21 +262,21 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                           }`}
                         >
                           {isOverdue
-                            ? `${Math.abs(plan.daysUntilDue)} T. ${tr("überfällig", "overdue")}`
+                            ? `${Math.abs(plan.daysUntilDue)} ${tr("T.", "d")} ${tr("überfällig", "overdue")}`
                             : plan.daysUntilDue === 0
                             ? t("prophylaxis.today")
-                            : `${tr("Nächste in", "in")} ${plan.daysUntilDue} T.`}
+                            : `${tr("Nächste in", "in")} ${plan.daysUntilDue} ${tr("T.", "d")}`}
                         </span>
                       )}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">
                       {plan.lastDoseAt
-                        ? `Zuletzt: ${formatShortDateDe(plan.lastDoseAt)}${
+                        ? `${tr("Zuletzt:", "Last:")} ${formatShortDateLoc(plan.lastDoseAt, locale)}${
                             plan.doses[0]?.injectionSite
-                              ? ` (${plan.doses[0].injectionSite})`
+                              ? ` (${translateInjectionSiteLoc(plan.doses[0].injectionSite, locale)})`
                               : ""
                           }`
-                        : `Aktiv seit ${plan.startedAt}`}
+                        : `${tr("Aktiv seit", "Active since")} ${plan.startedAt}`}
                       {plan.intervalLabel ? ` · ${plan.intervalLabel}` : ""}
                     </div>
                   </div>
@@ -293,7 +299,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                 >
                   <div>
                     <label className="block text-[10px] text-[var(--text-muted)] mb-1">
-                      Datum &amp; Uhrzeit
+                      {tr("Datum & Uhrzeit", "Date & time")}
                     </label>
                     <input
                       type="datetime-local"
@@ -314,7 +320,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                     >
                       {INJECTION_SITES.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {translateInjectionSiteLoc(s, locale)}
                         </option>
                       ))}
                     </select>
@@ -330,7 +336,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                       ) : (
                         <CheckCircle2 className="w-3.5 h-3.5" />
                       )}
-                      <span>Jetzt speichern</span>
+                      <span>{tr("Jetzt speichern", "Save now")}</span>
                     </button>
                   </div>
                 </form>
@@ -346,7 +352,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
     );
   }
 
-  // VOLLSTÄNDIGE VERWALTUNG IN "EINSTELLUNGEN"
+  // FULL MANAGEMENT UNDER "SETTINGS"
   return (
     <section className="card p-4 sm:p-5 flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -354,10 +360,10 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
           <Syringe className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" />
           <div>
             <h3 className="text-sm font-bold">
-              Langzeit-Prophylaxe &amp; Anti-Migräne-Spritze (z. B. Aimovig)
+              {tr("Langzeit-Prophylaxe & Anti-Migräne-Spritze (z. B. Aimovig)", "Long-term prophylaxis & anti-migraine injection (e.g. Aimovig)")}
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Dokumentiere monatliche CGRP-Spritzen (Aimovig, Ajovy, Emgality) oder tägliche Prophylaxen. Wird prominent in Auswertung, A4-Arzt-PDF (inkl. Wearing-Off &amp; 50%-Responder-Check) und der KI-Bewertung berücksichtigt.
+              {tr("Dokumentiere monatliche CGRP-Spritzen (Aimovig, Ajovy, Emgality) oder tägliche Prophylaxen. Wird prominent in Auswertung, A4-Arzt-PDF (inkl. Wearing-Off & 50%-Responder-Check) und der KI-Bewertung berücksichtigt.", "Document monthly CGRP injections (Aimovig, Ajovy, Emgality) or daily prophylaxis. Prominently considered in analytics, 4-page doctor PDF (incl. wearing-off & 50%-responder check) and AI assessment.")}
             </p>
           </div>
         </div>
@@ -371,7 +377,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
         </button>
       </div>
 
-      {/* Neue Langzeit-Prophylaxe anlegen */}
+      {/* Create new long-term prophylaxis */}
       {showAddForm && (
         <form
           onSubmit={handleCreatePlan}
@@ -379,7 +385,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
         >
           <div>
             <div className="text-[11px] font-semibold text-[var(--text-muted)] mb-1.5">
-              Schnellauswahl (DGN / DMKG):
+              {tr("Schnellauswahl (DGN / DMKG):", "Quick selection (DGN / DMKG):")}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {PROPHYLAXIS_PRESETS.map((p) => (
@@ -403,7 +409,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                {t("prophylaxis.medication")} / Wirkstoff
+                {t("prophylaxis.medication")} / {tr("Wirkstoff", "active ingredient")}
               </label>
               <input
                 type="text"
@@ -464,7 +470,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                   type="text"
                   value={intervalLabel}
                   onChange={(e) => setIntervalLabel(e.target.value)}
-                  placeholder="alle 28 Tage"
+                  placeholder={tr("alle 28 Tage", "every 28 days")}
                   className="w-full rounded-xl px-3 py-2 bg-[var(--surface)] border border-[var(--border)]"
                 />
               </div>
@@ -489,7 +495,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="z. B. Neurologie-Verordnung, gut vertragen"
+                placeholder={tr("z. B. Neurologie-Verordnung, gut vertragen", "e.g. neurology prescription, well tolerated")}
                 className="w-full rounded-xl px-3 py-2 bg-[var(--surface)] border border-[var(--border)]"
               />
             </div>
@@ -521,12 +527,16 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
         </div>
       )}
 
-      {/* Liste der Langzeit-Therapien */}
+      {/* List of long-term therapies */}
       {loading ? (
         <div className="text-xs text-[var(--text-muted)]">{t("prophylaxis.loading")}</div>
       ) : plans.length === 0 ? (
         <div className="rounded-xl p-4 bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text-muted)]">
-          Noch keine Langzeit-Prophylaxe hinterlegt. Klicke oben auf <strong>„Therapie hinzufügen“</strong>, um z. B. eine monatliche <strong>Aimovig-Spritze</strong> anzulegen.
+          {tr("Noch keine Langzeit-Prophylaxe hinterlegt. Klicke oben auf ", "No long-term prophylaxis set up yet. Click ")}
+          <strong>{tr("„Therapie hinzufügen“", "“Add therapy”")}</strong>
+          {tr(", um z. B. eine monatliche ", " above to add, for example, a monthly ")}
+          <strong>{tr("Aimovig-Spritze", "Aimovig injection")}</strong>
+          {tr(" anzulegen.", ".")}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -568,17 +578,17 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                         <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-teal-500/15 border border-teal-500/35 text-teal-300 inline-flex items-center gap-1">
                           <CalendarClock className="w-3 h-3" />
                           {plan.daysUntilDue < 0
-                            ? `${Math.abs(plan.daysUntilDue)} T. ${tr("überfällig", "overdue")}`
+                            ? `${Math.abs(plan.daysUntilDue)} ${tr("T.", "d")} ${tr("überfällig", "overdue")}`
                             : plan.daysUntilDue === 0
                             ? t("prophylaxis.today")
-                            : `in ${plan.daysUntilDue} T. fällig`}
+                            : tr(`in ${plan.daysUntilDue} T. fällig`, `due in ${plan.daysUntilDue} d`)}
                         </span>
                       )}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      {PROPHYLAXIS_CATEGORY_LABELS[plan.category]} · seit {plan.startedAt}
+                      {getProphylaxisCategoryLabelLoc(plan.category, locale)} · {tr("seit", "since")} {plan.startedAt}
                       {plan.intervalLabel ? ` · ${plan.intervalLabel}` : ""}
-                      {` · ${plan.doses.length} dokumentierte Gabe(n)`}
+                      {tr(` · ${plan.doses.length} dokumentierte Gabe(n)`, ` · ${plan.doses.length} documented dose(s)`)}
                     </div>
                     {plan.notes && (
                       <div className="text-[11px] text-[var(--text-muted)] italic mt-0.5">
@@ -603,17 +613,17 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                       onClick={() => handleToggleEnded(plan)}
                       disabled={busy}
                       className="rounded-lg px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] inline-flex items-center gap-1"
-                      title={active ? "Therapie als beendet markieren" : "Therapie wieder aktivieren"}
+                      title={active ? tr("Therapie als beendet markieren", "Mark therapy as ended") : tr("Therapie wieder aktivieren", "Reactivate therapy")}
                     >
                       {active ? (
                         <>
                           <PauseCircle className="w-3.5 h-3.5" />
-                          <span>Beenden</span>
+                          <span>{tr("Beenden", "End")}</span>
                         </>
                       ) : (
                         <>
                           <PlayCircle className="w-3.5 h-3.5" />
-                          <span>Reaktivieren</span>
+                          <span>{tr("Reaktivieren", "Reactivate")}</span>
                         </>
                       )}
                     </button>
@@ -622,14 +632,14 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                       onClick={() => handleDeletePlan(plan.id)}
                       disabled={busy}
                       className="rounded-lg p-1.5 bg-red-500/15 border border-red-500/35 text-red-300"
-                      aria-label="Therapie löschen"
+                      aria-label={tr("Therapie löschen", "Delete therapy")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* Formular zum Eintragen einer konkreten Spritze / Dosis */}
+                {/* Form for logging a specific injection / dose */}
                 {dosePlanId === plan.id && (
                   <form
                     onSubmit={(e) => handleLogDose(e, plan)}
@@ -637,7 +647,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                   >
                     <div>
                       <label className="block text-[10px] text-[var(--text-muted)] mb-1">
-                        Datum &amp; Uhrzeit
+                        {tr("Datum & Uhrzeit", "Date & time")}
                       </label>
                       <input
                         type="datetime-local"
@@ -662,7 +672,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                     {isInjection ? (
                       <div>
                         <label className="block text-[10px] text-[var(--text-muted)] mb-1">
-                          Injektionsstelle
+                          {tr("Injektionsstelle", "Injection site")}
                         </label>
                         <select
                           value={doseSite}
@@ -671,7 +681,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                         >
                           {INJECTION_SITES.map((s) => (
                             <option key={s} value={s}>
-                              {s}
+                              {translateInjectionSiteLoc(s, locale)}
                             </option>
                           ))}
                         </select>
@@ -679,7 +689,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                     ) : (
                       <div>
                         <label className="block text-[10px] text-[var(--text-muted)] mb-1">
-                          Notiz (optional)
+                          {tr("Notiz (optional)", "Note (optional)")}
                         </label>
                         <input
                           type="text"
@@ -701,7 +711,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                   </form>
                 )}
 
-                {/* Protokoll der dokumentierten Gaben */}
+                {/* Log of documented doses */}
                 {plan.doses.length > 0 && (
                   <div className="pt-1 border-t border-[var(--border)]/60">
                     <button
@@ -715,7 +725,7 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                         <ChevronDown className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        Dokumentierte Gaben ({plan.doses.length})
+                        {tr(`Dokumentierte Gaben (${plan.doses.length})`, `Documented doses (${plan.doses.length})`)}
                       </span>
                     </button>
                     {expanded && (
@@ -726,16 +736,16 @@ export function ProphylaxisCard({ mode, onChanged }: ProphylaxisCardProps) {
                             className="rounded-lg px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] flex items-center justify-between gap-2 text-[11px]"
                           >
                             <span>
-                              <strong>{formatDateTimeDe(d.takenAt)}</strong>
+                              <strong>{formatDateTimeLoc(d.takenAt, locale)}</strong>
                               {d.dosage ? ` · ${d.dosage}` : ""}
-                              {d.injectionSite ? ` · ${d.injectionSite}` : ""}
+                              {d.injectionSite ? ` · ${translateInjectionSiteLoc(d.injectionSite, locale)}` : ""}
                               {d.notes ? ` · ${d.notes}` : ""}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleDeleteDose(d.id)}
                               className="text-[var(--text-muted)] hover:text-red-400 p-0.5"
-                              aria-label="Gabe löschen"
+                              aria-label={tr("Gabe löschen", "Delete dose")}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>

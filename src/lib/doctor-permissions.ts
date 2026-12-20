@@ -1,4 +1,5 @@
 import type { TimelineAnalyticsResult } from "./episodes-service";
+import { translate, type Locale } from "./i18n/types";
 
 export interface DoctorSharePermissions {
   /** Zugriff auf KI-Kausalitätsanalyse (Anzeige, eigene Abfrage & PDF-Anhang) */
@@ -24,41 +25,62 @@ export const DEFAULT_DOCTOR_PERMISSIONS: DoctorSharePermissions = {
 export const DOCTOR_PERMISSION_ITEMS: Array<{
   key: keyof DoctorSharePermissions;
   label: string;
+  labelEn: string;
   shortLabel: string;
+  shortLabelEn: string;
   description: string;
+  descriptionEn: string;
 }> = [
   {
     key: "allowAiAnalysis",
     label: "KI-Agenten-Auswertung",
+    labelEn: "AI agent analysis",
     shortLabel: "KI-Agent",
+    shortLabelEn: "AI agent",
     description:
       "Gespeicherte KI-Kausalitätsberichte, eigene KI-Abfragen im Arzt-Portal und KI-Anhang im PDF.",
+    descriptionEn:
+      "Saved AI causality reports, own AI queries in the doctor portal and AI appendix in the PDF.",
   },
   {
     key: "allowNutritionAndTriggers",
     label: "Ernährung & Auslöser",
+    labelEn: "Nutrition & triggers",
     shortLabel: "Ernährung/Trigger",
+    shortLabelEn: "Nutrition/triggers",
     description:
       "Ernährungs- und Auslöser-Tags, Zeitstrahl-Marker sowie 24h-Trigger-Korrelationen.",
+    descriptionEn:
+      "Nutrition and trigger tags, timeline markers as well as 24h trigger correlations.",
   },
   {
     key: "allowLocationAndGeo",
     label: "Standort, GPS & Geo-Heatmap",
+    labelEn: "Location, GPS & geo heatmap",
     shortLabel: "Ort/GPS/Karte",
+    shortLabelEn: "Location/GPS/map",
     description:
       "Ortsnamen, GPS-Koordinaten und Geo-Heatmap-Karte (anonyme Höhenmeter ü. NN bleiben für die Korrelation erhalten).",
+    descriptionEn:
+      "Location names, GPS coordinates and geo heatmap (anonymous altitude above sea level is retained for correlation).",
   },
   {
     key: "allowPersonalNotes",
     label: "Persönliche Notizen",
+    labelEn: "Personal notes",
     shortLabel: "Notizen",
+    shortLabelEn: "Notes",
     description: "Eigene Freitext-Notizen an Episoden und Tageseinträgen.",
+    descriptionEn: "Own free-text notes on episodes and daily entries.",
   },
   {
     key: "allowBirthDate",
     label: "Geburtsdatum im PDF",
+    labelEn: "Date of birth in PDF",
     shortLabel: "Geburtsdatum",
+    shortLabelEn: "Date of birth",
     description: "Geburtsdatum im Kopfbereich des exportierten Arzt-PDFs.",
+    descriptionEn: "Date of birth in the header of the exported doctor PDF.",
   },
 ];
 
@@ -98,15 +120,21 @@ export function parseDoctorPermissions(
   }
 }
 
+/** True when at least one optional area is withheld in the given permissions. */
+export function hasBlockedPermissions(perms: DoctorSharePermissions): boolean {
+  return DOCTOR_PERMISSION_ITEMS.some((item) => !perms[item.key]);
+}
+
 export function formatBlockedPermissionsSummary(
-  perms: DoctorSharePermissions
+  perms: DoctorSharePermissions,
+  locale: Locale = "de"
 ): string {
   const blocked = DOCTOR_PERMISSION_ITEMS.filter((item) => !perms[item.key]).map(
-    (item) => item.shortLabel
+    (item) => translate(locale, item.shortLabel, item.shortLabelEn)
   );
   return blocked.length === 0
-    ? "Alle optionalen Bereiche freigegeben"
-    : `Gesperrt: ${blocked.join(", ")}`;
+    ? translate(locale, "Alle optionalen Bereiche freigegeben", "All optional areas shared")
+    : `${translate(locale, "Gesperrt", "Blocked")}: ${blocked.join(", ")}`;
 }
 
 /**

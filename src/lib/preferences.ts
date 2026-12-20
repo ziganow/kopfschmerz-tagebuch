@@ -15,12 +15,27 @@ export interface TimelinePreferences {
 export type HistoryDisplayMode = "list" | "diary";
 export type DiarySubView = "day" | "week" | "month" | "year" | "list";
 
+/**
+ * Presentation-only view mode. All modes write to the same endpoints and
+ * tables, so switching a mode never changes or loses any recorded data.
+ */
+export type ViewMode = "simple" | "advanced" | "pro";
+
+export const DEFAULT_VIEW_MODE: ViewMode = "simple";
+
+export function normalizeViewMode(value: unknown): ViewMode {
+  return value === "advanced" || value === "pro" ? value : "simple";
+}
+
 export interface UserPreferences {
   timeline?: Partial<TimelinePreferences>;
   activityLogFilter?: "all" | "doctor" | "security" | "diary";
   historyMode?: HistoryDisplayMode;
   diarySubView?: DiarySubView;
+  viewMode?: ViewMode;
   locale?: Locale;
+  /** Pre-select frequently & recently used tags in the diary wizard (opt-in). */
+  prefillTags?: boolean;
 }
 
 export const DEFAULT_TIMELINE_PREFS: TimelinePreferences = {

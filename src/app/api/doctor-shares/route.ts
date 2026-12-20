@@ -16,6 +16,8 @@ import {
   formatBlockedPermissionsSummary,
   parseDoctorPermissions,
 } from "@/lib/doctor-permissions";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate, type Locale } from "@/lib/i18n/types";
 
 const permissionsSchema = z.object({
   allowAiAnalysis: z.boolean().optional(),
@@ -25,27 +27,40 @@ const permissionsSchema = z.object({
   allowBirthDate: z.boolean().optional(),
 });
 
-const createShareSchema = z.object({
-  label: z.string().trim().min(2, "Bitte Bezeichnung angeben").max(80),
-  expiresInDays: z.number().int().min(1).max(365).default(14),
-  rangeDays: z.number().int().min(7).max(730).nullable().optional(),
-  permissions: permissionsSchema.optional(),
-  customPin: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{4,12}$/, "PIN muss 4–12 Ziffern haben")
-    .optional(),
-});
+function makeCreateShareSchema(locale: Locale) {
+  return z.object({
+    label: z
+      .string()
+      .trim()
+      .min(2, translate(locale, "Bitte Bezeichnung angeben", "Please enter a label"))
+      .max(80),
+    expiresInDays: z.number().int().min(1).max(365).default(14),
+    rangeDays: z.number().int().min(7).max(730).nullable().optional(),
+    permissions: permissionsSchema.optional(),
+    customPin: z
+      .string()
+      .trim()
+      .regex(
+        /^[0-9]{4,12}$/,
+        translate(locale, "PIN muss 4–12 Ziffern haben", "PIN must have 4–12 digits")
+      )
+      .optional(),
+  });
+}
 
 const updatePermissionsSchema = z.object({
   id: z.string().min(1),
   permissions: permissionsSchema,
 });
 
-export async function GET() {
+export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const db = await getDb();
@@ -84,16 +99,24 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
-  const parsed = createShareSchema.safeParse(body);
+  const parsed = makeCreateShareSchema(locale).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -134,14 +157,14 @@ export async function POST(req: Request) {
     actorLabel: `${user.displayName} (${user.username})`,
     action: "doctor_share.created",
     severity: "security",
-    summary: `Arzt-Freigabe „${parsed.data.label}“ erstellt (gültig ${parsed.data.expiresInDays} Tage · ${formatBlockedPermissionsSummary(permissions)})`,
+    summary: `Arzt-Freigabe „${parsed.data.label}“ erstellt (gültig ${parsed.data.expiresInDays} Tage · ${formatBlockedPermissionsSummary(permissions, locale)})`,
     shareId: id,
     details: {
       label: parsed.data.label,
       expiresInDays: parsed.data.expiresInDays,
       expiresAt,
       rangeDays: parsed.data.rangeDays ?? "alle",
-      berechtigungen: formatBlockedPermissionsSummary(permissions),
+      berechtigungen: formatBlockedPermissionsSummary(permissions, locale),
     },
   });
 
@@ -164,16 +187,24 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = updatePermissionsSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Berechtigungen." },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Berechtigungen.", "Invalid permissions."),
+      },
       { status: 400 }
     );
   }
@@ -186,7 +217,10 @@ export async function PATCH(req: Request) {
     .limit(1);
 
   if (!existing) {
-    return NextResponse.json({ error: "Freigabe nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Freigabe nicht gefunden.", "Share not found.") },
+      { status: 404 }
+    );
   }
 
   const currentPerms = parseDoctorPermissions(existing.permissionsJson);
@@ -207,11 +241,11 @@ export async function PATCH(req: Request) {
     actorLabel: `${user.displayName} (${user.username})`,
     action: "doctor_share.permissions_updated",
     severity: "security",
-    summary: `Berechtigungen für Arzt „${existing.label}“ geändert (${formatBlockedPermissionsSummary(nextPerms)})`,
+    summary: `Berechtigungen für Arzt „${existing.label}“ geändert (${formatBlockedPermissionsSummary(nextPerms, locale)})`,
     shareId: existing.id,
     details: {
       label: existing.label,
-      berechtigungen: formatBlockedPermissionsSummary(nextPerms),
+      berechtigungen: formatBlockedPermissionsSummary(nextPerms, locale),
     },
   });
 
@@ -219,14 +253,21 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
   if (!id) {
-    return NextResponse.json({ error: "id fehlt." }, { status: 400 });
+    return NextResponse.json(
+      { error: translate(locale, "id fehlt.", "id is missing.") },
+      { status: 400 }
+    );
   }
 
   const db = await getDb();
@@ -236,7 +277,10 @@ export async function DELETE(req: Request) {
     .where(and(eq(doctorShares.id, id), eq(doctorShares.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Freigabe nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Freigabe nicht gefunden.", "Share not found.") },
+      { status: 404 }
+    );
   }
 
   await db

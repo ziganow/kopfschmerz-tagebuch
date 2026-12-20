@@ -11,6 +11,8 @@ import {
 } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { parsePreferencesJson } from "@/lib/preferences";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1),
@@ -18,6 +20,7 @@ const loginSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     req.headers.get("x-real-ip") ||
@@ -27,7 +30,13 @@ export async function POST(req: Request) {
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Bitte Benutzername und Passwort eingeben." },
+      {
+        error: translate(
+          locale,
+          "Bitte Benutzername und Passwort eingeben.",
+          "Please enter username and password."
+        ),
+      },
       { status: 400 }
     );
   }
@@ -53,7 +62,13 @@ export async function POST(req: Request) {
       details: { username: usernameLower },
     });
     return NextResponse.json(
-      { error: "Zu viele Anmeldeversuche. Bitte in 15 Minuten erneut versuchen." },
+      {
+        error: translate(
+          locale,
+          "Zu viele Anmeldeversuche. Bitte in 15 Minuten erneut versuchen.",
+          "Too many login attempts. Please try again in 15 minutes."
+        ),
+      },
       { status: 429 }
     );
   }
@@ -70,7 +85,13 @@ export async function POST(req: Request) {
       details: { username: usernameLower, userExists: Boolean(user) },
     });
     return NextResponse.json(
-      { error: "Benutzername oder Passwort falsch." },
+      {
+        error: translate(
+          locale,
+          "Benutzername oder Passwort falsch.",
+          "Incorrect username or password."
+        ),
+      },
       { status: 401 }
     );
   }

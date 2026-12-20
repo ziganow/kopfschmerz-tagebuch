@@ -5,7 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapPin } from "lucide-react";
 import type { EpisodeDto } from "@/lib/client-types";
-import { formatDateTimeDe } from "@/lib/client-types";
+import { formatDateTimeLoc, useI18n } from "@/lib/i18n";
 import { getPainLevelInfo } from "@/lib/constants";
 
 interface GeoHeatmapProps {
@@ -34,6 +34,7 @@ function escapeHtml(text: string): string {
 }
 
 export function GeoHeatmap({ episodes }: GeoHeatmapProps) {
+  const { tr, locale } = useI18n();
   const mapElRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
 
@@ -42,7 +43,7 @@ export function GeoHeatmap({ episodes }: GeoHeatmapProps) {
     for (const ep of episodes) {
       for (const r of ep.readings) {
         if (r.latitude == null || r.longitude == null) continue;
-        // ~110m Cluster-Raster
+        // ~110m cluster grid
         const key = `${r.latitude.toFixed(3)},${r.longitude.toFixed(3)}`;
         const effectiveLvl = r.intensity > 0 ? r.intensity : ep.peakIntensity;
         const existing = map.get(key);
@@ -113,7 +114,7 @@ export function GeoHeatmap({ episodes }: GeoHeatmapProps) {
       const weight = c.readingCount / maxCount;
       const baseRadius = 12 + weight * 14;
 
-      // Mehrschichtiger Heatmap-Glow (äußerer Halo -> Mittelring -> Kern)
+      // Multi-layer heatmap glow (outer halo -> mid ring -> core)
       L.circleMarker([c.lat, c.lon], {
         radius: baseRadius * 2.1,
         stroke: false,
@@ -141,11 +142,11 @@ export function GeoHeatmap({ episodes }: GeoHeatmapProps) {
       const popupHtml = `
         <div style="font-size:12px;line-height:1.45;color:#0f172a;min-width:170px;">
           <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(c.label)}</div>
-          <div>Episoden: <strong>${c.episodeIds.size}</strong> · Messpunkte: <strong>${c.readingCount}</strong></div>
-          <div>Ø Stärke: <strong>${avg.toFixed(1)}/10</strong> · Max: <strong>${c.maxIntensity}/10</strong></div>
+          <div>${tr("Episoden", "Episodes")}: <strong>${c.episodeIds.size}</strong> · ${tr("Messpunkte", "Readings")}: <strong>${c.readingCount}</strong></div>
+          <div>${tr("Ø Stärke", "Avg. intensity")}: <strong>${avg.toFixed(1)}/10</strong> · Max: <strong>${c.maxIntensity}/10</strong></div>
           <div style="color:#475569;font-size:11px;margin-top:3px;">
-            Koordinaten: ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}<br/>
-            Zuletzt: ${escapeHtml(formatDateTimeDe(c.lastAt))}
+            ${tr("Koordinaten", "Coordinates")}: ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}<br/>
+            ${tr("Zuletzt", "Last")}: ${escapeHtml(formatDateTimeLoc(c.lastAt, locale))}
           </div>
         </div>
       `;
@@ -163,12 +164,15 @@ export function GeoHeatmap({ episodes }: GeoHeatmapProps) {
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, [clusters]);
+  }, [clusters, tr, locale]);
 
   if (clusters.length === 0) {
     return (
       <div className="rounded-xl p-6 bg-[var(--surface-elevated)] border border-[var(--border)] text-center text-xs text-[var(--text-muted)]">
-        Im gewählten Zeitraum sind noch keine GPS-Koordinaten vorhanden. Sobald Episoden mit Standort (oder Standard-Ort) gespeichert werden, erscheint hier die Geo-Heatmap.
+        {tr(
+          "Im gewählten Zeitraum sind noch keine GPS-Koordinaten vorhanden. Sobald Episoden mit Standort (oder Standard-Ort) gespeichert werden, erscheint hier die Geo-Heatmap.",
+          "No GPS coordinates are available for the selected period yet. As soon as episodes with a location (or default location) are saved, the geo heatmap will appear here."
+        )}
       </div>
     );
   }
@@ -178,14 +182,23 @@ export function GeoHeatmap({ episodes }: GeoHeatmapProps) {
       <div
         ref={mapElRef}
         className="w-full h-72 sm:h-80 rounded-xl overflow-hidden border border-[var(--border)] z-0"
-        aria-label="Geo-Heatmap der Kopfschmerz-Standorte"
+        aria-label={tr(
+          "Geo-Heatmap der Kopfschmerz-Standorte",
+          "Geo heatmap of headache locations"
+        )}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
         <span>
-          Kreisgröße = Häufigkeit · Farbe = Ø Schmerzstärke (grün → gelb → orange → rot) · Klick für Details
+          {tr(
+            "Kreisgröße = Häufigkeit · Farbe = Ø Schmerzstärke (grün → gelb → orange → rot) · Klick für Details",
+            "Circle size = frequency · Colour = avg. pain intensity (green → yellow → orange → red) · Click for details"
+          )}
         </span>
-        <span>{clusters.length} Standort(e) im Zeitraum</span>
+        <span>
+          {clusters.length}{" "}
+          {tr("Standort(e) im Zeitraum", "location(s) in period")}
+        </span>
       </div>
 
       <div className="flex flex-wrap gap-1.5">

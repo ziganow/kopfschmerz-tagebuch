@@ -1,7 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations, useI18n } from "@/lib/i18n";
+import {
+  useTranslations,
+  useI18n,
+  formatDateTimeLoc,
+  formatDurationLoc,
+  formatTimeLoc,
+  getHeadRegionLabelLoc,
+  getHeadacheTypeLoc,
+  getImpairmentLabelLoc,
+  getPainLevelInfoLoc,
+  getSymptomLabelLoc,
+  translateTagNameLoc,
+} from "@/lib/i18n";
 import {
   Plus,
   Trash2,
@@ -16,20 +28,13 @@ import {
 } from "lucide-react";
 import type { ContextEventDto, EpisodeDto, TagDto } from "@/lib/client-types";
 import {
-  formatDateTimeDe,
-  formatDuration,
-  formatTimeDe,
   localDateTimeInputToIso,
   requestBrowserLocation,
   toLocalDateTimeInputValue,
 } from "@/lib/client-types";
 import {
-  CLINICAL_SYMPTOM_MAP,
   getPainLevelInfo,
-  HEAD_REGION_MAP,
-  HEADACHE_TYPE_MAP,
   HEADACHE_TYPES,
-  IMPAIRMENT_LABELS,
   normalizeHeadacheType,
   type HeadacheType,
   type ImpairmentLevel,
@@ -53,6 +58,8 @@ interface HistoryViewProps {
   onChangeDiarySubView?: (next: DiarySubView) => void;
   onRefreshAll: () => Promise<void>;
   onTagCreated: (tag: TagDto) => void;
+  /** Pre-select frequent & recently used tags in the smart entry assistant. */
+  prefillTags?: boolean;
 }
 
 export function HistoryView({
@@ -64,9 +71,10 @@ export function HistoryView({
   onChangeDiarySubView,
   onRefreshAll,
   onTagCreated,
+  prefillTags = false,
 }: HistoryViewProps) {
   const { t } = useTranslations();
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const [diarySubView, setDiarySubView] = useState<DiarySubView>(initialDiarySubView);
   const [retroOpen, setRetroOpen] = useState(false);
   const [editingEp, setEditingEp] = useState<EpisodeDto | null>(null);
@@ -371,6 +379,7 @@ export function HistoryView({
           onDeleteEvent={handleDeleteEvent}
           onRefreshAll={onRefreshAll}
           onTagCreated={onTagCreated}
+          prefillTags={prefillTags}
         />
       )}
 
@@ -403,9 +412,9 @@ export function HistoryView({
                     </div>
                     <div>
                       <div className="font-semibold text-sm flex flex-wrap items-center gap-2">
-                        <span>{formatDateTimeDe(ep.startedAt)}</span>
+                        <span>{formatDateTimeLoc(ep.startedAt, locale)}</span>
                         {(() => {
-                          const ht = HEADACHE_TYPE_MAP[normalizeHeadacheType(ep.headacheType)];
+                          const ht = getHeadacheTypeLoc(normalizeHeadacheType(ep.headacheType), locale);
                           return (
                             <span
                               className="rounded-full px-2 py-0.5 text-[10px] font-bold border"
@@ -426,7 +435,7 @@ export function HistoryView({
                         ) : (
                           <span className="text-xs font-normal text-[var(--text-muted)] flex items-center gap-1">
                             <Clock className="w-3 h-3" />
-                            {formatDuration(ep.durationMinutes)}
+                            {formatDurationLoc(ep.durationMinutes, locale)}
                           </span>
                         )}
                       </div>
@@ -443,7 +452,7 @@ export function HistoryView({
                                 backgroundColor: `${getPainLevelInfo(r.intensity).color}20`,
                               }}
                             >
-                              {formatTimeDe(r.recordedAt)} ({r.intensity})
+                              {formatTimeLoc(r.recordedAt, locale)} ({r.intensity})
                             </span>
                           </span>
                         ))}
@@ -492,7 +501,7 @@ export function HistoryView({
                               }
                         }
                       >
-                        <span>{HEAD_REGION_MAP[reg]?.label ?? reg}</span>
+                        <span>{getHeadRegionLabelLoc(reg, locale)}</span>
                         {regLvl && (
                           <strong style={{ color: regInfo?.color }}>
                             {regLvl}
@@ -509,7 +518,7 @@ export function HistoryView({
                   <div className="flex flex-wrap gap-1.5">
                     {ep.impairment && (
                       <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-amber-500/15 border border-amber-400/40 text-amber-200">
-                        {IMPAIRMENT_LABELS[ep.impairment]}
+                        {getImpairmentLabelLoc(ep.impairment, locale)}
                       </span>
                     )}
                     {(ep.symptoms ?? []).map((symId) => (
@@ -517,7 +526,7 @@ export function HistoryView({
                         key={symId}
                         className="rounded-full px-2.5 py-0.5 text-[11px] bg-violet-500/15 border border-violet-400/35 text-violet-200"
                       >
-                        {CLINICAL_SYMPTOM_MAP[symId]?.label ?? symId}
+                        {getSymptomLabelLoc(symId, locale)}
                       </span>
                     ))}
                   </div>
@@ -552,8 +561,8 @@ export function HistoryView({
                         ) : (
                           <Sparkles className="w-3 h-3" />
                         )}
-                        <span>{formatTimeDe(ev.occurredAt)}</span>
-                        <strong>{ev.label}</strong>
+                        <span>{formatTimeLoc(ev.occurredAt, locale)}</span>
+                        <strong>{translateTagNameLoc(ev.label, locale)}</strong>
                         {ev.dosage && <span className="opacity-80">{ev.dosage}</span>}
                       </span>
                     ))}
@@ -575,7 +584,7 @@ export function HistoryView({
           {standaloneEvents.length > 0 && (
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-bold text-[var(--text-muted)]">
-                Eigenständige Begleitinfos (erscheinen ebenfalls im Zeitstrahl)
+                {tr("Eigenständige Begleitinfos (erscheinen ebenfalls im Zeitstrahl)", "Standalone context entries (also shown in the timeline)")}
               </h3>
               <div className="card divide-y divide-[var(--border)]">
                 {standaloneEvents.slice(0, 20).map((ev) => (
@@ -585,9 +594,9 @@ export function HistoryView({
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[var(--text-muted)]">
-                        {formatDateTimeDe(ev.occurredAt)}
+                        {formatDateTimeLoc(ev.occurredAt, locale)}
                       </span>
-                      <span className="font-semibold">{ev.label}</span>
+                      <span className="font-semibold">{translateTagNameLoc(ev.label, locale)}</span>
                       {ev.dosage && <span className="opacity-75">({ev.dosage})</span>}
                       {ev.notes && <span className="text-[var(--text-muted)]">– {ev.notes}</span>}
                     </div>
@@ -595,7 +604,7 @@ export function HistoryView({
                       type="button"
                       onClick={() => handleDeleteEvent(ev.id)}
                       className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                      aria-label="Begleitinfo löschen"
+                      aria-label={tr("Begleitinfo löschen", "Delete context entry")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -617,7 +626,7 @@ export function HistoryView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-[var(--text-muted)] mb-1">
-                Beginn
+                {tr("Beginn", "Start")}
               </label>
               <input
                 type="datetime-local"
@@ -629,7 +638,7 @@ export function HistoryView({
             </div>
             <div>
               <label className="block text-xs text-[var(--text-muted)] mb-1">
-                Ende (leer = läuft noch)
+                {tr("Ende (leer = läuft noch)", "End (empty = still ongoing)")}
               </label>
               <input
                 type="datetime-local"
@@ -641,7 +650,7 @@ export function HistoryView({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-[var(--text-muted)]">Kopfschmerzart</span>
+            <span className="text-xs text-[var(--text-muted)]">{tr("Kopfschmerzart", "Headache type")}</span>
             <div className="flex flex-wrap gap-1.5">
               {HEADACHE_TYPES.map((ht) => {
                 const active = retroHeadacheType === ht.id;
@@ -661,7 +670,7 @@ export function HistoryView({
                         : undefined
                     }
                   >
-                    {ht.shortLabel}
+                    {getHeadacheTypeLoc(ht.id, locale).shortLabel}
                   </button>
                 );
               })}
@@ -673,7 +682,7 @@ export function HistoryView({
             onChange={setRetroIntensity}
             min={1}
             max={10}
-            label="Schmerzstärke (NRS 1–10)"
+            label={tr("Schmerzstärke (NRS 1–10)", "Pain intensity (NRS 1–10)")}
           />
 
           <HeadMap
@@ -693,6 +702,7 @@ export function HistoryView({
               onChangeSymptoms={setRetroSymptoms}
               impairment={retroImpairment}
               onChangeImpairment={setRetroImpairment}
+              headacheType={retroHeadacheType}
               compact
             />
           </div>
@@ -706,7 +716,7 @@ export function HistoryView({
 
           <div>
             <label className="block text-xs text-[var(--text-muted)] mb-1">
-              Notizen
+              {tr("Notizen", "Notes")}
             </label>
             <textarea
               rows={2}
@@ -723,11 +733,11 @@ export function HistoryView({
               onChange={(e) => setRetroUseCurrentGps(e.target.checked)}
               className="rounded"
             />
-            <span>Aktuellen GPS-Standort für diesen Nachtrag verwenden (sonst Standard-Ort)</span>
+            <span>{tr("Aktuellen GPS-Standort für diesen Nachtrag verwenden (sonst Standard-Ort)", "Use current GPS location for this entry (otherwise default location)")}</span>
           </label>
 
           <p className="text-[11px] text-[var(--text-muted)]">
-            Historisches Wetter & Meereshöhen-Luftdruck werden automatisch für den angegebenen Zeitraum nachgeladen.
+            {tr("Historisches Wetter & Meereshöhen-Luftdruck werden automatisch für den angegebenen Zeitraum nachgeladen.", "Historical weather & altitude-adjusted air pressure are loaded automatically for the specified period.")}
           </p>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -753,7 +763,7 @@ export function HistoryView({
       <NativeDialog
         open={Boolean(editingEp)}
         onClose={() => setEditingEp(null)}
-        title="Episode bearbeiten & ergänzen"
+        title={tr("Episode bearbeiten & ergänzen", "Edit & complete episode")}
       >
         {editingEp && (
           <div className="flex flex-col gap-5">
@@ -762,7 +772,7 @@ export function HistoryView({
               <div className="p-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold">
-                    Schmerzbereich & Level am Kopf (Bereich anklicken für Slider)
+                    {tr("Schmerzbereich & Level am Kopf (Bereich anklicken für Slider)", "Pain region & level on the head (click a region for the slider)")}
                   </span>
                   {Object.keys(editRegionLevels).length > 0 && (
                     <button
@@ -770,7 +780,7 @@ export function HistoryView({
                       onClick={() => setEditRegionLevels({})}
                       className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
                     >
-                      Zurücksetzen
+                      {tr("Zurücksetzen", "Reset")}
                     </button>
                   )}
                 </div>
@@ -783,7 +793,7 @@ export function HistoryView({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-xs text-[var(--text-muted)]">Kopfschmerzart</span>
+                <span className="text-xs text-[var(--text-muted)]">{tr("Kopfschmerzart", "Headache type")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {HEADACHE_TYPES.map((ht) => {
                     const active = editHeadacheType === ht.id;
@@ -803,7 +813,7 @@ export function HistoryView({
                             : undefined
                         }
                       >
-                        {ht.shortLabel}
+                        {getHeadacheTypeLoc(ht.id, locale).shortLabel}
                       </button>
                     );
                   })}
@@ -813,7 +823,7 @@ export function HistoryView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-[var(--text-muted)] mb-1">
-                    Startzeit
+                    {tr("Startzeit", "Start time")}
                   </label>
                   <input
                     type="datetime-local"
@@ -824,7 +834,7 @@ export function HistoryView({
                 </div>
                 <div>
                   <label className="block text-xs text-[var(--text-muted)] mb-1">
-                    Endzeit (leer = aktiv)
+                    {tr("Endzeit (leer = aktiv)", "End time (empty = active)")}
                   </label>
                   <input
                     type="datetime-local"
@@ -840,13 +850,14 @@ export function HistoryView({
                   onChangeSymptoms={setEditSymptoms}
                   impairment={editImpairment}
                   onChangeImpairment={setEditImpairment}
+                  headacheType={editHeadacheType}
                   compact
                 />
               </div>
 
               <div>
                 <label className="block text-xs text-[var(--text-muted)] mb-1">
-                  Notizen
+                  {tr("Notizen", "Notes")}
                 </label>
                 <textarea
                   rows={2}
@@ -863,7 +874,7 @@ export function HistoryView({
                   onChange={(e) => setEditOverwriteGps(e.target.checked)}
                   className="rounded"
                 />
-                <span>Gespeicherten GPS-Standort mit aktuellem GPS überschreiben</span>
+                <span>{tr("Gespeicherten GPS-Standort mit aktuellem GPS überschreiben", "Overwrite stored GPS location with current GPS")}</span>
               </label>
 
               <button
@@ -872,14 +883,14 @@ export function HistoryView({
                 onClick={handleSaveEpisodeMeta}
                 className="self-end rounded-xl px-3.5 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950 disabled:opacity-50"
               >
-                {saving ? "Speichere…" : "Bereiche, Symptome, Zeiten & Notiz speichern"}
+                {saving ? tr("Speichere…", "Saving…") : tr("Bereiche, Symptome, Zeiten & Notiz speichern", "Save regions, symptoms, times & note")}
               </button>
             </div>
 
             {/* Verlaufspunkte */}
             <div className="pt-4 border-t border-[var(--border)] flex flex-col gap-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Schmerzverlauf (Messpunkte)
+                {tr("Schmerzverlauf (Messpunkte)", "Pain progression (readings)")}
               </h2>
               <div className="flex flex-col gap-1.5">
                 {editingEp.readings.map((r) => (
@@ -888,9 +899,9 @@ export function HistoryView({
                     className="flex items-center justify-between text-xs px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)]"
                   >
                     <span>
-                      {formatDateTimeDe(r.recordedAt)} ·{" "}
+                      {formatDateTimeLoc(r.recordedAt, locale)} ·{" "}
                       <strong>
-                        {r.intensity}/10 ({getPainLevelInfo(r.intensity).label})
+                        {r.intensity}/10 ({getPainLevelInfoLoc(r.intensity, locale).label})
                       </strong>
                       {r.regions.length > 0 && (
                         <span className="text-[var(--text-muted)]">
@@ -898,7 +909,7 @@ export function HistoryView({
                           ·{" "}
                           {r.regions
                             .map((id) => {
-                              const name = HEAD_REGION_MAP[id]?.label ?? id;
+                              const name = getHeadRegionLabelLoc(id, locale);
                               const rl = r.regionLevels?.[id];
                               return rl ? `${name} (${rl})` : name;
                             })
@@ -911,7 +922,7 @@ export function HistoryView({
                         type="button"
                         onClick={() => handleDeleteReading(r.id)}
                         className="text-[var(--text-muted)] hover:text-red-400"
-                        aria-label="Messpunkt löschen"
+                        aria-label={tr("Messpunkt löschen", "Delete reading")}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -921,7 +932,7 @@ export function HistoryView({
               </div>
               <div className="p-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2.5">
                 <span className="text-xs font-semibold">
-                  Zwischen-Level nachtragen (z. B. nach Medikament)
+                  {tr("Zwischen-Level nachtragen (z. B. nach Medikament)", "Add intermediate level (e.g. after medication)")}
                 </span>
                 <input
                   type="datetime-local"
@@ -934,7 +945,7 @@ export function HistoryView({
                   onChange={setNewReadingLevel}
                   min={0}
                   max={10}
-                  label="Level zu diesem Zeitpunkt"
+                  label={tr("Level zu diesem Zeitpunkt", "Level at this time")}
                 />
                 <HeadMap
                   compact
@@ -952,7 +963,7 @@ export function HistoryView({
                   onClick={handleAddRetroReading}
                   className="self-end rounded-lg px-3 py-1.5 text-xs font-semibold bg-[var(--brand)] text-slate-950"
                 >
-                  Messpunkt hinzufügen
+                  {tr("Messpunkt hinzufügen", "Add reading")}
                 </button>
               </div>
             </div>
@@ -960,7 +971,7 @@ export function HistoryView({
             {/* Nachträgliche Medikamente, Hilfen & Auslöser */}
             <div className="pt-4 border-t border-[var(--border)] flex flex-col gap-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Medikamente, Hilfen & Auslöser dieser Episode
+                {tr("Medikamente, Hilfen & Auslöser dieser Episode", "Medication, remedies & triggers of this episode")}
               </h2>
               {editingEp.events.length > 0 && (
                 <div className="flex flex-col gap-1.5">
@@ -970,14 +981,14 @@ export function HistoryView({
                       className="flex items-center justify-between text-xs px-3 py-1.5 rounded-lg bg-[var(--surface-elevated)]"
                     >
                       <span>
-                        {formatTimeDe(ev.occurredAt)} · <strong>{ev.label}</strong>
+                        {formatTimeLoc(ev.occurredAt, locale)} · <strong>{translateTagNameLoc(ev.label, locale)}</strong>
                         {ev.dosage ? ` (${ev.dosage})` : ""}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleDeleteEvent(ev.id)}
                         className="text-[var(--text-muted)] hover:text-red-400"
-                        aria-label="Eintrag löschen"
+                        aria-label={tr("Eintrag löschen", "Delete entry")}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -987,7 +998,7 @@ export function HistoryView({
               )}
               <div className="p-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">Nachträglich hinzufügen</span>
+                  <span className="text-xs font-semibold">{tr("Nachträglich hinzufügen", "Add afterwards")}</span>
                   <input
                     type="datetime-local"
                     value={newEventTime}
@@ -1008,7 +1019,7 @@ export function HistoryView({
                     onClick={handleAddRetroEvents}
                     className="self-end rounded-lg px-3 py-1.5 text-xs font-semibold bg-[var(--brand)] text-slate-950"
                   >
-                    Auswahl zur Episode speichern
+                    {tr("Auswahl zur Episode speichern", "Save selection to episode")}
                   </button>
                 )}
               </div>

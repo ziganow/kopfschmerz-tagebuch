@@ -5,6 +5,7 @@ import {
   HEADACHE_TYPE_MAP,
   IMPAIRMENT_LABELS,
   normalizeHeadacheType,
+  parseCustomSymptomId,
 } from "./constants";
 import type { Locale } from "@/lib/i18n/types";
 
@@ -66,6 +67,7 @@ STRENGE METHODISCHE REGELN:
    - Bei >= 15 Episoden und starkem Basisraten-Signal (z. B. riskRatio >= 2,0× oder prospektive Daten): bis 85–90 % möglich.
 5. Prüfe ALLE verfügbaren Dimensionen:
    - 7 Wetterparameter (3h-Druckabfall 0–12h, 24h-Druckschwankung, Tiefdruck, Hochdruck, 24h-Temperaturumschwung, hohe Luftfeuchte, Niederschlag/Gewitter)
+   - Wetterfühligkeit mit VORLAUF (patternInsights.weatherLeadTime): Manche Attacken beginnen 1–3 Tage VOR einem Wetterumschwung (Kombination aus Druck-, Temperatur- und Regenwechsel). Bewerte das Vorlauf-Risiko (episodePct vs. baselinePct, riskRatio) UND die Trefferquote der „Vorhersage“ (hitRatePct: bei wie vielen Wetterumschwüngen 1–3 Tage vorher eine Attacke begann) sowie die Verteilung byLeadDay. Ein hoher Vorlauf-Wert bei hoher Trefferquote spricht für wettervorauseilende (prodromale) Kopfschmerzen.
    - Höhe über NN (Höhenbänder & 2D-Matrix Höhe × Luftdruck)
    - Trigger, Schlaf, Stress & Ernährung (0–24h vor Attacke)
    - Zirkadianes Muster (Tageszeit: Nacht, Morgen, Nachmittag, Abend)
@@ -120,6 +122,7 @@ STRICT METHODOLOGICAL RULES:
    - If >= 15 episodes with a strong base-rate signal (e.g. riskRatio >= 2.0× or prospective logs): up to 85–90% is possible.
 5. Evaluate ALL available dimensions:
    - 7 weather parameters (3h pressure drop 0–12h prior, 24h pressure swing, low pressure, high pressure, 24h temperature swing, high humidity, precipitation/storm)
+   - Weather sensitivity with a LEAD TIME (patternInsights.weatherLeadTime): some attacks begin 1–3 days BEFORE a weather change (combination of pressure, temperature, and rain). Evaluate the lead-time risk (episodePct vs. baselinePct, riskRatio) AND the "forecast" hit rate (hitRatePct: in how many weather changes an attack had started 1–3 days beforehand) as well as the byLeadDay distribution. A high lead-time value with a high hit rate suggests weather-anticipating (prodromal) headaches.
    - Elevation above sea level (altitude bands & 2D matrix altitude × pressure)
    - Triggers, sleep, stress & nutrition (0–24h prior to attack)
    - Circadian pattern (time of day: night, morning, afternoon, evening)
@@ -216,7 +219,9 @@ export function buildClinicalPromptPayload(
       peakNrs: ep.peakIntensity,
       progression: progression.slice(0, 12),
       regions,
-      symptoms: (ep.symptoms ?? []).map((id) => CLINICAL_SYMPTOM_MAP[id]?.label ?? id),
+      symptoms: (ep.symptoms ?? []).map(
+        (id) => CLINICAL_SYMPTOM_MAP[id]?.label ?? parseCustomSymptomId(id)?.text ?? id
+      ),
       impairment: ep.impairment ? IMPAIRMENT_LABELS[ep.impairment] : null,
       elevationM: avgElevM,
       // Bei Anonymisierung werden exakte Ortsnamen & GPS-Koordinaten bewusst weggelassen

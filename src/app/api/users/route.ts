@@ -6,36 +6,79 @@ import { getDb, seedDefaultTagsForUser } from "@/db";
 import { users } from "@/db/schema";
 import { getCurrentUser, hashSecret } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate, type Locale } from "@/lib/i18n/types";
 
-const createUserSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(2, "Benutzername / E-Mail: mindestens 2 Zeichen erforderlich.")
-    .max(120, "Benutzername / E-Mail: maximal 120 Zeichen.")
-    .regex(
-      /^[a-zA-Z0-9._@+-]+$/,
-      "Benutzername / E-Mail: nur Buchstaben, Zahlen sowie @ . _ + - erlaubt."
-    ),
-  displayName: z
-    .string()
-    .trim()
-    .min(2, "Anzeigename: mindestens 2 Zeichen erforderlich.")
-    .max(80),
-  password: z
-    .string()
-    .min(8, "Passwort: mindestens 8 Zeichen erforderlich.")
-    .max(128),
-  role: z.enum(["admin", "patient"]).default("patient"),
-});
+function makeCreateUserSchema(locale: Locale) {
+  return z.object({
+    username: z
+      .string()
+      .trim()
+      .min(
+        2,
+        translate(
+          locale,
+          "Benutzername / E-Mail: mindestens 2 Zeichen erforderlich.",
+          "Username / email: at least 2 characters required."
+        )
+      )
+      .max(
+        120,
+        translate(
+          locale,
+          "Benutzername / E-Mail: maximal 120 Zeichen.",
+          "Username / email: maximum 120 characters."
+        )
+      )
+      .regex(
+        /^[a-zA-Z0-9._@+-]+$/,
+        translate(
+          locale,
+          "Benutzername / E-Mail: nur Buchstaben, Zahlen sowie @ . _ + - erlaubt.",
+          "Username / email: only letters, numbers and @ . _ + - allowed."
+        )
+      ),
+    displayName: z
+      .string()
+      .trim()
+      .min(
+        2,
+        translate(
+          locale,
+          "Anzeigename: mindestens 2 Zeichen erforderlich.",
+          "Display name: at least 2 characters required."
+        )
+      )
+      .max(80),
+    password: z
+      .string()
+      .min(
+        8,
+        translate(
+          locale,
+          "Passwort: mindestens 8 Zeichen erforderlich.",
+          "Password: at least 8 characters required."
+        )
+      )
+      .max(128),
+    role: z.enum(["admin", "patient"]).default("patient"),
+  });
+}
 
-export async function GET() {
+export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   if (me.role !== "admin") {
-    return NextResponse.json({ error: "Nur für Admins." }, { status: 403 });
+    return NextResponse.json(
+      { error: translate(locale, "Nur für Admins.", "Admins only.") },
+      { status: 403 }
+    );
   }
   const db = await getDb();
   const list = await db
@@ -53,19 +96,30 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   if (me.role !== "admin") {
-    return NextResponse.json({ error: "Nur für Admins." }, { status: 403 });
+    return NextResponse.json(
+      { error: translate(locale, "Nur für Admins.", "Admins only.") },
+      { status: 403 }
+    );
   }
 
   const body = await req.json().catch(() => null);
-  const parsed = createUserSchema.safeParse(body);
+  const parsed = makeCreateUserSchema(locale).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -79,7 +133,13 @@ export async function POST(req: Request) {
     .limit(1);
   if (existing) {
     return NextResponse.json(
-      { error: "Dieser Benutzername existiert bereits." },
+      {
+        error: translate(
+          locale,
+          "Dieser Benutzername existiert bereits.",
+          "This username already exists."
+        ),
+      },
       { status: 409 }
     );
   }

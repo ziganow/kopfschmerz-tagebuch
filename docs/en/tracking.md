@@ -10,6 +10,13 @@ The **Now** (*Jetzt*) view is your cockpit during an active headache. It is engi
 The **Now** view: current weather & Mean Sea Level Pressure (MSLP), Aimovig reminder card, 1-tap headache type selector, start button, and interactive head diagram.
 :::
 
+:::{note}
+**Three operating levels (Simple · Advanced · Pro):** The **Simple · Advanced · Pro** switcher at the top controls how much detail the capture shows — with no data loss: all levels use the same fields and endpoints.
+- **Simple:** guided assistant (start order: type → location & intensity → type-adaptive details → well-being → note → influences) — ideal on mobile, where screen space is tight.
+- **Advanced:** compact core fields in a single view.
+- **Pro:** full detail view including the note field, the ICHD-3 symptom catalogue, and the option to save standalone context entries without a headache.
+:::
+
 ---
 
 ## 1. Live Weather, Location & Pressure Bar (Top)
@@ -95,13 +102,13 @@ Raising a region slider automatically lifts the **Overall Pain Slider** to at le
 ```mermaid
 stateDiagram-v2
     [*] --> Ready: Pain-Free
-    Ready --> Active: 1-Tap Start (NRS >= 1)
+    Ready --> Active: Start – Simple: guided assistant · Advanced/Pro: 1-tap (NRS >= 1)
     state Active {
         [*] --> Captured: Auto-GPS + Altitude + Weather/MSLP
         Captured --> Intermediate: Save New Reading (e.g., at 2h)
         Intermediate --> Intermediate: Pain shifts or eases
     }
-    Active --> Finished: Headache Ended (Stop)
+    Active --> Finished: End – "End simply" or "End + details"
     Finished --> [*]: Final NRS 0 Reading + End Weather Saved
 ```
 
@@ -110,7 +117,7 @@ While an episode is running, an **orange live banner** appears at the top showin
 
 - **Save New Reading** (*Neuen Messpunkt speichern*): Appends a timestamped intermediate reading without overwriting earlier points.
   - **Clinical Gold Standard (IHS 2-Hour Endpoint):** Save a new reading **1–2 hours** after taking an acute medication or Medical Cannabis/CBD! That single tap powers the automated 2-hour efficacy analysis in Analytics.
-- **Headache Ended (Stop)** (*Kopfschmerz beendet*): Closes the episode cleanly, appends a final **NRS 0 (pain-free)** reading, and stores the weather at resolution.
+- **Two ways to end:** **“End simply”** only asks for the final intensity (NRS 0 = pain-free) – done in a single step. **“End + details”** additionally asks what helped or ended the attack (medication, distraction, rest, sleep, cold/warm …) and then confirms. Either way, a final **NRS 0 (pain-free)** reading is appended automatically and the weather at resolution is stored.
 
 ---
 
@@ -137,8 +144,11 @@ Optional 1-tap symptom chips and **Daily Impairment** (*Normal routine* · *Impa
 
 - **Pain Quality:** Pulsating/throbbing, pressing/dull, stabbing/boring, electric-shock-like.
 - **Migraine Associated Symptoms:** Nausea, vomiting, photophobia (light sensitivity), phonophobia (sound sensitivity), osmophobia (smell sensitivity), worse with physical activity, neck stiffness, fatigue.
-- **Aura:** Visual aura (scintillating scotoma/flickering), sensory or speech aura.
-- **Autonomic / Cluster Symptoms:** Tearing/red eye, nasal congestion/runny nose, restlessness.
+- **Aura:** Visual aura (scintillating scotoma/flickering), sensory, speech, motor, brainstem, and retinal aura.
+- **Autonomic / Cluster Symptoms:** Tearing/red eye, nasal congestion/runny nose, restlessness, eyelid swelling, facial sweating/flushing, ear fullness, miosis/ptosis.
+- **Well-being (physical & emotional):** Stress, exhaustion, poor sleep, well rested, relaxed, hunger, dehydration, low mood, long screen time, physical exertion.
+
+The symptom groups typical for the selected **headache type** are shown and highlighted first (ICHD-3) — all groups nevertheless remain selectable at all times.
 
 :::{tip}
 **Prodrome vs. Trigger:**

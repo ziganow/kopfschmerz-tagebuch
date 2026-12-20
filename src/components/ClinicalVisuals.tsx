@@ -2,12 +2,18 @@
 
 import { useState } from "react";
 import { Syringe, CheckCircle2, AlertTriangle, Grid3X3, Calendar } from "lucide-react";
-import { getPainLevelInfo, PROPHYLAXIS_CATEGORY_LABELS } from "@/lib/constants";
+import { getPainLevelInfo } from "@/lib/constants";
+import {
+  useI18n,
+  getHeadRegionLabelLoc,
+  getProphylaxisCategoryLabelLoc,
+  translateInjectionSiteLoc,
+  formatShortDateLoc,
+} from "@/lib/i18n";
 import type {
   ProphylaxisAnalyticsDto,
   RegionInfluenceMatrixDto,
 } from "@/lib/client-types";
-import { formatShortDateDe } from "@/lib/client-types";
 
 /* -------------------------------------------------------------------------- */
 /* 1. Blutwert-Skala für Meereshöhen-Luftdruck (MSLP) & 3h-Drucktendenz       */
@@ -26,6 +32,7 @@ export function PressureLabGauge({
   high,
   dropping,
 }: PressureLabGaugeProps) {
+  const { tr, locale } = useI18n();
   const total = low + normal + high;
   const lowPct = total > 0 ? Math.round((low / total) * 100) : 0;
   const normalPct = total > 0 ? Math.round((normal / total) * 100) : 0;
@@ -40,14 +47,14 @@ export function PressureLabGauge({
 
   const dominantLabel =
     total === 0
-      ? "Keine Daten"
+      ? tr("Keine Daten", "No data")
       : lowPct >= 50
-      ? "Schwerpunkt: Tiefdruck"
+      ? tr("Schwerpunkt: Tiefdruck", "Focus: low pressure")
       : highPct >= 50
-      ? "Schwerpunkt: Hochdruck"
+      ? tr("Schwerpunkt: Hochdruck", "Focus: high pressure")
       : normalPct >= 50
-      ? "Schwerpunkt: Normalbereich"
-      : "Gemischte Drucklagen";
+      ? tr("Schwerpunkt: Normalbereich", "Focus: normal range")
+      : tr("Gemischte Drucklagen", "Mixed pressure conditions");
 
   const dominantColor =
     total === 0
@@ -64,7 +71,7 @@ export function PressureLabGauge({
       <div className="rounded-xl p-3 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="font-semibold text-[var(--text)]">
-            Luftdruck-Spektrum (MSLP)
+            {tr("Luftdruck-Spektrum (MSLP)", "Air pressure spectrum (MSLP)")}
           </span>
           <span className="font-bold" style={{ color: dominantColor }}>
             {dominantLabel}
@@ -77,17 +84,17 @@ export function PressureLabGauge({
             <div
               className="h-full bg-amber-500/45 border-r border-[var(--surface)]"
               style={{ width: "33.3%" }}
-              title="Tiefdruck ≤ 1005 hPa"
+              title={tr("Tiefdruck ≤ 1005 hPa", "Low pressure ≤ 1005 hPa")}
             />
             <div
               className="h-full bg-emerald-500/40 border-r border-[var(--surface)]"
               style={{ width: "33.4%" }}
-              title="Normaldruck 1006–1019 hPa"
+              title={tr("Normaldruck 1006–1019 hPa", "Normal pressure 1006–1019 hPa")}
             />
             <div
               className="h-full bg-sky-500/45"
               style={{ width: "33.3%" }}
-              title="Hochdruck ≥ 1020 hPa"
+              title={tr("Hochdruck ≥ 1020 hPa", "High pressure ≥ 1020 hPa")}
             />
           </div>
 
@@ -107,19 +114,19 @@ export function PressureLabGauge({
         {/* Zonen-Werte direkt unter der Skala */}
         <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
           <div className="rounded-lg px-1.5 py-1 bg-amber-500/10 border border-amber-500/25">
-            <div className="text-[10px] text-amber-300 font-semibold">Tief ≤1005</div>
+            <div className="text-[10px] text-amber-300 font-semibold">{tr("Tief ≤1005", "Low ≤1005")}</div>
             <div className="font-extrabold text-sm leading-tight">
               {low}× <span className="text-[10px] font-normal text-[var(--text-muted)]">({lowPct}%)</span>
             </div>
           </div>
           <div className="rounded-lg px-1.5 py-1 bg-emerald-500/10 border border-emerald-500/25">
-            <div className="text-[10px] text-emerald-300 font-semibold">Normal</div>
+            <div className="text-[10px] text-emerald-300 font-semibold">{tr("Normal", "Normal")}</div>
             <div className="font-extrabold text-sm leading-tight">
               {normal}× <span className="text-[10px] font-normal text-[var(--text-muted)]">({normalPct}%)</span>
             </div>
           </div>
           <div className="rounded-lg px-1.5 py-1 bg-sky-500/10 border border-sky-500/25">
-            <div className="text-[10px] text-sky-300 font-semibold">Hoch ≥1020</div>
+            <div className="text-[10px] text-sky-300 font-semibold">{tr("Hoch ≥1020", "High ≥1020")}</div>
             <div className="font-extrabold text-sm leading-tight">
               {high}× <span className="text-[10px] font-normal text-[var(--text-muted)]">({highPct}%)</span>
             </div>
@@ -131,7 +138,7 @@ export function PressureLabGauge({
       <div className="rounded-xl p-3 bg-[var(--surface-elevated)] border border-[var(--border)] flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="font-semibold text-[var(--text)]">
-            ↘ Anteil bei fallendem Druck (3h ≤ −1 hPa)
+            {tr("↘ Anteil bei fallendem Druck (3h ≤ −1 hPa)", "↘ Share during falling pressure (3h ≤ −1 hPa)")}
           </span>
           <span
             className={`font-bold ${
@@ -167,10 +174,10 @@ export function PressureLabGauge({
           )}
         </div>
         <div className="flex justify-between text-[9px] text-[var(--text-muted)]">
-          <span>0% (unauffällig)</span>
+          <span>{tr("0% (unauffällig)", "0% (unremarkable)")}</span>
           <span>30%</span>
           <span>60%</span>
-          <span>100% (sehr häufig)</span>
+          <span>{tr("100% (sehr häufig)", "100% (very frequent)")}</span>
         </div>
       </div>
     </div>
@@ -180,22 +187,6 @@ export function PressureLabGauge({
 /* -------------------------------------------------------------------------- */
 /* 2. Mini-Kopf-Piktogramm-Karten für Schmerzareale (statt Text-Pill-Wand)    */
 /* -------------------------------------------------------------------------- */
-
-const SHORT_REGION_LABELS: Record<string, string> = {
-  forehead: "Stirn",
-  crown: "Scheitel",
-  temple_right: "Schläfe R",
-  temple_left: "Schläfe L",
-  eye_right: "Auge R",
-  eye_left: "Auge L",
-  sinus: "Nebenhöhlen",
-  jaw: "Kiefer",
-  occiput_left: "Hinterkopf L",
-  occiput_right: "Hinterkopf R",
-  occiput_base: "Schädelbasis",
-  occiput: "Hinterkopf",
-  neck: "Nacken",
-};
 
 const BACK_REGIONS = new Set([
   "occiput_left",
@@ -290,6 +281,7 @@ interface PainRegionPictogramGridProps {
 export function PainRegionPictogramGrid({
   regions,
 }: PainRegionPictogramGridProps) {
+  const { tr, locale } = useI18n();
   if (regions.length === 0) return null;
   const maxCount = Math.max(1, ...regions.map((r) => r.count));
 
@@ -301,7 +293,7 @@ export function PainRegionPictogramGrid({
         const freqRatio = r.count / maxCount;
         const heatColor =
           freqRatio > 0.65 ? "#ef4444" : freqRatio > 0.35 ? "#f97316" : "#eab308";
-        const shortName = SHORT_REGION_LABELS[r.regionId] ?? r.label;
+        const shortName = getHeadRegionLabelLoc(r.regionId, locale, true);
 
         return (
           <div
@@ -354,6 +346,7 @@ export function RiskRatioLabBar({
   riskRatio: number | null;
   status: "elevated" | "moderate" | "normal" | "insufficient";
 }) {
+  const { tr, locale } = useI18n();
   if (riskRatio == null) return null;
   // Skala 0,0× bis 3,5× (1,0× bei ~28%, 1,8× bei ~52%, 3,5×+ am rechten Rand)
   const clamped = Math.max(0, Math.min(3.5, riskRatio));
@@ -380,7 +373,7 @@ export function RiskRatioLabBar({
         <div
           className="absolute top-1.5 bottom-0.5 w-px bg-[var(--text)]/45 pointer-events-none"
           style={{ left: "28.6%" }}
-          title="1,0× = exakter Durchschnitt"
+          title={tr("1,0× = exakter Durchschnitt", "1.0× = exact average")}
         />
         {/* Marker-Nadel */}
         <div
@@ -394,10 +387,10 @@ export function RiskRatioLabBar({
         </div>
       </div>
       <div className="flex justify-between text-[9px] text-[var(--text-muted)]">
-        <span>weniger</span>
-        <span>1,0× normal</span>
-        <span>1,8×</span>
-        <span>≥3,5× stark</span>
+        <span>{tr("weniger", "fewer")}</span>
+        <span>{tr("1,0× normal", "1.0× normal")}</span>
+        <span>{tr("1,8×", "1.8×")}</span>
+        <span>{tr("≥3,5× stark", "≥3.5× strong")}</span>
       </div>
     </div>
   );
@@ -446,6 +439,7 @@ function sectorPath(
 }
 
 export function CircadianClockVisual({ rows }: { rows: CircadianRow[] }) {
+  const { tr, locale } = useI18n();
   const byId = Object.fromEntries(rows.map((r) => [r.id, r])) as Record<
     CircadianRow["id"],
     CircadianRow | undefined
@@ -474,7 +468,7 @@ export function CircadianClockVisual({ rows }: { rows: CircadianRow[] }) {
 
   return (
     <div className="flex flex-col items-center gap-2.5">
-      <svg viewBox="0 0 200 200" className="w-44 h-44" role="img" aria-label="24-Stunden-Uhr der Kopfschmerz-Tageszeiten">
+      <svg viewBox="0 0 200 200" className="w-44 h-44" role="img" aria-label={tr("24-Stunden-Uhr der Kopfschmerz-Tageszeiten", "24-hour clock of headache times of day")}>
         {/* Äußerer Zifferblatt-Ring + Hilfsringe */}
         <circle cx={cx} cy={cy} r={maxR} fill="var(--surface)" stroke="var(--border)" strokeWidth="1.5" />
         <circle cx={cx} cy={cy} r={46} fill="none" stroke="var(--border)" strokeDasharray="2 3" strokeWidth="1" />
@@ -650,6 +644,7 @@ interface MedEfficacyItem {
 }
 
 export function EfficacyLabList({ items }: { items: MedEfficacyItem[] }) {
+  const { tr, locale } = useI18n();
   return (
     <div className="flex flex-col gap-2">
       {items.slice(0, 8).map((m) => {
@@ -659,7 +654,7 @@ export function EfficacyLabList({ items }: { items: MedEfficacyItem[] }) {
         const gradeColor =
           drop >= 3 ? "#059669" : drop >= 1.5 ? "#d97706" : "#64748b";
         const gradeLabel =
-          drop >= 3 ? "Stark" : drop >= 1.5 ? "Mittel" : "Schwach";
+          drop >= 3 ? tr("Stark", "Strong") : drop >= 1.5 ? tr("Mittel", "Moderate") : tr("Schwach", "Weak");
         const isCannabis = /cannabis|cbd|thc|hanf/i.test(m.label);
 
         return (
@@ -675,7 +670,7 @@ export function EfficacyLabList({ items }: { items: MedEfficacyItem[] }) {
                 <span className="truncate">{m.label}</span>
               </strong>
               <span className="text-[10px] text-[var(--text-muted)] shrink-0">
-                {m.evaluatedUses}/{m.totalUses} auswertbar
+                {m.evaluatedUses}/{m.totalUses} {tr("auswertbar", "evaluable")}
               </span>
             </div>
 
@@ -684,7 +679,7 @@ export function EfficacyLabList({ items }: { items: MedEfficacyItem[] }) {
                 {/* Schmerzsenkungs-Skala (Blutwert-Optik) */}
                 <div className="flex flex-col gap-0.5">
                   <div className="flex justify-between text-[10px]">
-                    <span className="text-[var(--text-muted)]">Ø Schmerzsenkung (2h)</span>
+                    <span className="text-[var(--text-muted)]">{tr("Ø Schmerzsenkung (2h)", "Ø pain reduction (2h)")}</span>
                     <span className="font-bold" style={{ color: gradeColor }}>
                       {m.avgDeltaNrs != null && m.avgDeltaNrs > 0 ? "+" : ""}
                       {m.avgDeltaNrs} NRS · {gradeLabel}
@@ -713,18 +708,21 @@ export function EfficacyLabList({ items }: { items: MedEfficacyItem[] }) {
                   <MiniRingGauge
                     pct={m.reliefRatePct ?? 0}
                     color="#10b981"
-                    label="Linderung"
+                    label={tr("Linderung", "Relief")}
                   />
                   <MiniRingGauge
                     pct={m.painFree2hPct ?? 0}
                     color="#0284c7"
-                    label="2h frei"
+                    label={tr("2h frei", "2h pain-free")}
                   />
                 </div>
               </>
             ) : (
               <span className="text-[10px] text-[var(--text-muted)]">
-                Für 2h-Auswertung bitte 1–2 Std. nach Einnahme Messpunkt oder Stop setzen.
+                {tr(
+                  "Für 2h-Auswertung bitte 1–2 Std. nach Einnahme Messpunkt oder Stop setzen.",
+                  "For 2h evaluation please set a measurement point or stop 1–2 hrs after intake."
+                )}
               </span>
             )}
           </div>
@@ -763,24 +761,25 @@ interface TriggerCorrItem {
 }
 
 export function TriggerLabList({ items }: { items: TriggerCorrItem[] }) {
+  const { tr, locale } = useI18n();
   return (
     <div className="flex flex-col gap-2">
-      {items.slice(0, 6).map((tr) => {
-        const pct = Math.max(0, Math.min(100, tr.hitRatePct));
+      {items.slice(0, 6).map((item) => {
+        const pct = Math.max(0, Math.min(100, item.hitRatePct));
         const pinColor =
           pct >= 65 ? "#dc2626" : pct >= 35 ? "#d97706" : "#059669";
-        const icon = getTriggerEmoji(tr.label, tr.category);
-        const pInfo = getPainLevelInfo(Math.round(tr.avgPeakIntensity || 5));
+        const icon = getTriggerEmoji(item.label, item.category);
+        const pInfo = getPainLevelInfo(Math.round(item.avgPeakIntensity || 5));
 
         return (
           <div
-            key={tr.label}
+            key={item.label}
             className="rounded-xl p-2.5 bg-[var(--surface)] border border-[var(--border)] flex flex-col gap-1.5"
           >
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <strong className="truncate inline-flex items-center gap-1.5">
                 <span className="text-sm leading-none">{icon}</span>
-                <span className="truncate">{tr.label}</span>
+                <span className="truncate">{item.label}</span>
               </strong>
               <span
                 className="text-xs font-extrabold tabular-nums shrink-0"
@@ -812,27 +811,27 @@ export function TriggerLabList({ items }: { items: TriggerCorrItem[] }) {
             <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
               <span
                 className={`rounded-full px-1.5 py-0.5 font-semibold border ${
-                  tr.standaloneLogs > 0
+                  item.standaloneLogs > 0
                     ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                     : "bg-amber-500/10 border-amber-500/30 text-amber-300"
                 }`}
               >
-                {tr.standaloneLogs > 0
-                  ? `✓ ${tr.standaloneLogs}× prospektiv`
-                  : "⚠ nur bei Attacke"}
+                {item.standaloneLogs > 0
+                  ? `✓ ${item.standaloneLogs}× ${tr("prospektiv", "prospective")}`
+                  : tr("⚠ nur bei Attacke", "⚠ only during attack")}
               </span>
               <span className="text-[var(--text-muted)] tabular-nums inline-flex items-center gap-1">
                 <span>
-                  {tr.followedByAttack}/{tr.totalLogs}
+                  {item.followedByAttack}/{item.totalLogs}
                 </span>
-                {tr.followedByAttack > 0 && (
+                {item.followedByAttack > 0 && (
                   <>
                     <span>·</span>
                     <span
                       className="w-2 h-2 rounded-full inline-block"
                       style={{ backgroundColor: pInfo.color }}
                     />
-                    <span>Ø {tr.avgPeakIntensity}</span>
+                    <span>Ø {item.avgPeakIntensity}</span>
                   </>
                 )}
               </span>
@@ -855,6 +854,7 @@ interface ProphylaxisAnalyticsPanelProps {
 export function ProphylaxisAnalyticsPanel({
   plans,
 }: ProphylaxisAnalyticsPanelProps) {
+  const { tr, locale } = useI18n();
   if (!plans || plans.length === 0) return null;
 
   return (
@@ -863,14 +863,17 @@ export function ProphylaxisAnalyticsPanel({
         <div>
           <h3 className="text-sm font-bold flex items-center gap-2 text-teal-300">
             <Syringe className="w-4 h-4 shrink-0" />
-            <span>Langzeit-Prophylaxe &amp; Therapie-Wirkung</span>
+            <span>{tr("Langzeit-Prophylaxe & Therapie-Wirkung", "Long-term prophylaxis & therapy effect")}</span>
           </h3>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Vorher-/Unter-Therapie-Vergleich (DGN/DMKG 50-%-Responder-Kriterium) &amp; Wearing-Off-Check vor nächster Gabe.
+            {tr(
+              "Vorher-/Unter-Therapie-Vergleich (DGN/DMKG 50-%-Responder-Kriterium) & Wearing-Off-Check vor nächster Gabe.",
+              "Before/on-therapy comparison (DGN/DMKG 50% responder criterion) & wearing-off check before the next dose."
+            )}
           </p>
         </div>
         <span className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold bg-teal-500/15 border border-teal-500/40 text-teal-300">
-          {plans.filter((p) => p.active).length} aktiv
+          {plans.filter((p) => p.active).length} {tr("aktiv", "active")}
         </span>
       </div>
 
@@ -883,21 +886,21 @@ export function ProphylaxisAnalyticsPanel({
           const due = plan.daysUntilDue;
           const dueBadge =
             !plan.active
-              ? { text: "Beendet", cls: "bg-slate-500/15 border-slate-500/35 text-[var(--text-muted)]" }
+              ? { text: tr("Beendet", "Ended"), cls: "bg-slate-500/15 border-slate-500/35 text-[var(--text-muted)]" }
               : due == null
-              ? { text: "Aktiv", cls: "bg-teal-500/15 border-teal-500/40 text-teal-300" }
+              ? { text: tr("Aktiv", "Active"), cls: "bg-teal-500/15 border-teal-500/40 text-teal-300" }
               : due < 0
               ? {
-                  text: `${Math.abs(due)} T. überfällig`,
+                  text: tr(`${Math.abs(due)} T. überfällig`, `${Math.abs(due)} d overdue`),
                   cls: "bg-amber-500/20 border-amber-500/50 text-amber-300",
                 }
               : due === 0
               ? {
-                  text: "Heute fällig",
+                  text: tr("Heute fällig", "Due today"),
                   cls: "bg-amber-500/20 border-amber-500/50 text-amber-300",
                 }
               : {
-                  text: `Nächste in ${due} T.`,
+                  text: tr(`Nächste in ${due} T.`, `Next in ${due} d`),
                   cls: "bg-teal-500/15 border-teal-500/40 text-teal-300",
                 };
 
@@ -930,14 +933,16 @@ export function ProphylaxisAnalyticsPanel({
                     )}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <span>{PROPHYLAXIS_CATEGORY_LABELS[plan.category]}</span>
+                    <span>{getProphylaxisCategoryLabelLoc(plan.category, locale)}</span>
                     <span>·</span>
                     <span>
                       {plan.intervalLabel ||
-                        (plan.intervalDays ? `alle ${plan.intervalDays} Tage` : "individuell")}
+                        (plan.intervalDays
+                          ? tr(`alle ${plan.intervalDays} Tage`, `every ${plan.intervalDays} days`)
+                          : tr("individuell", "individual"))}
                     </span>
                     <span>·</span>
-                    <span>seit {formatShortDateDe(plan.startedAt)}</span>
+                    <span>{tr("seit", "since")} {formatShortDateLoc(plan.startedAt, locale)}</span>
                   </div>
                 </div>
                 <span
@@ -951,15 +956,15 @@ export function ProphylaxisAnalyticsPanel({
               <div className="rounded-xl p-3 bg-[var(--surface)] border border-[var(--border)] flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold">
-                    Wirksamkeit (Vorher vs. Unter Therapie)
+                    {tr("Wirksamkeit (Vorher vs. Unter Therapie)", "Efficacy (before vs. on therapy)")}
                   </span>
                   {eff.isResponder50 ? (
                     <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-500/20 border border-emerald-500/45 text-emerald-300">
                       <CheckCircle2 className="w-3 h-3" />
-                      50-%-Responder (
+                      {tr("50-%-Responder", "50% responder")} (
                       {eff.migraineReductionPct != null
                         ? `−${eff.migraineReductionPct}% MMD`
-                        : "erreicht"}
+                        : tr("erreicht", "reached")}
                       )
                     </span>
                   ) : eff.migraineReductionPct != null ? (
@@ -977,8 +982,8 @@ export function ProphylaxisAnalyticsPanel({
                   ) : (
                     <span className="text-[10px] text-[var(--text-muted)]">
                       {eff.beforeDaysObserved < 14
-                        ? "Wenig Vorlauf-Daten"
-                        : "Verlauf wird berechnet"}
+                        ? tr("Wenig Vorlauf-Daten", "Little baseline data")
+                        : tr("Verlauf wird berechnet", "Trend is being calculated")}
                     </span>
                   )}
                 </div>
@@ -987,10 +992,10 @@ export function ProphylaxisAnalyticsPanel({
                 eff.duringMigraineDaysPer30 != null ? (
                   <div className="flex flex-col gap-1.5 text-[11px]">
                     <div className="text-[10px] font-semibold text-fuchsia-300">
-                      Migränetage / 30 Tage (MMD)
+                      {tr("Migränetage / 30 Tage (MMD)", "Migraine days / 30 days (MMD)")}
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="w-16 text-[var(--text-muted)] shrink-0">Vorher</span>
+                      <span className="w-16 text-[var(--text-muted)] shrink-0">{tr("Vorher", "Before")}</span>
                       <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-slate-400/70"
@@ -1007,7 +1012,7 @@ export function ProphylaxisAnalyticsPanel({
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="w-16 text-teal-300 font-medium shrink-0">Therapie</span>
+                      <span className="w-16 text-teal-300 font-medium shrink-0">{tr("Therapie", "Therapy")}</span>
                       <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-teal-400"
@@ -1029,9 +1034,9 @@ export function ProphylaxisAnalyticsPanel({
                 {eff.beforeHeadacheDaysPer30 != null &&
                   eff.duringHeadacheDaysPer30 != null && (
                     <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/70 text-[11px] text-[var(--text-muted)]">
-                      <span>Alle Kopfschmerztage / 30 T.:</span>
+                      <span>{tr("Alle Kopfschmerztage / 30 T.:", "All headache days / 30 d:")}</span>
                       <span>
-                        Vorher <strong>{eff.beforeHeadacheDaysPer30}</strong> → Unter Therapie{" "}
+                        {tr("Vorher", "Before")} <strong>{eff.beforeHeadacheDaysPer30}</strong> → {tr("Unter Therapie", "On therapy")}{" "}
                         <strong className="text-[var(--text)]">
                           {eff.duringHeadacheDaysPer30}
                         </strong>
@@ -1048,7 +1053,7 @@ export function ProphylaxisAnalyticsPanel({
                   eff.duringMigraineDaysPer30 == null &&
                   eff.duringHeadacheDaysPer30 != null && (
                     <div className="flex items-center gap-2 text-[11px]">
-                      <span className="w-20 text-teal-300 shrink-0">Unter Therapie</span>
+                      <span className="w-20 text-teal-300 shrink-0">{tr("Unter Therapie", "On therapy")}</span>
                       <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-teal-400"
@@ -1061,7 +1066,7 @@ export function ProphylaxisAnalyticsPanel({
                         />
                       </div>
                       <span className="font-bold tabular-nums">
-                        {eff.duringHeadacheDaysPer30} T./30T
+                        {eff.duringHeadacheDaysPer30} {tr("T./30T", "d/30d")}
                       </span>
                     </div>
                   )}
@@ -1083,7 +1088,7 @@ export function ProphylaxisAnalyticsPanel({
                       ) : (
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                       )}
-                      <span>Wearing-Off-Check ({wo.cyclesEvaluated} Zyklen)</span>
+                      <span>{tr("Wearing-Off-Check", "Wearing-off check")} ({wo.cyclesEvaluated} {tr("Zyklen", "cycles")})</span>
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
@@ -1093,8 +1098,11 @@ export function ProphylaxisAnalyticsPanel({
                       }`}
                     >
                       {wo.detected
-                        ? `⚠ ${wo.ratio ?? "≥1,4"}× häufiger in Woche 4`
-                        : "✓ Stabil bis Zyklusende"}
+                        ? tr(
+                            `⚠ ${wo.ratio ?? "≥1,4"}× häufiger in Woche 4`,
+                            `⚠ ${wo.ratio ?? "≥1.4"}× more frequent in week 4`
+                          )
+                        : tr("✓ Stabil bis Zyklusende", "✓ Stable until end of cycle")}
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--text-muted)] leading-snug">
@@ -1107,20 +1115,26 @@ export function ProphylaxisAnalyticsPanel({
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="text-[var(--text-muted)] inline-flex items-center gap-1">
                   <Calendar className="w-3 h-3" />
-                  Gaben ({plan.totalDoses} ges., {plan.dosesInRange.length} im Zeitraum):
+                  {tr("Gaben", "Doses")} ({plan.totalDoses} {tr("ges.", "total")}, {plan.dosesInRange.length} {tr("im Zeitraum", "in range")}):
                 </span>
                 {plan.dosesInRange.slice(-5).map((d) => (
                   <span
                     key={d.id}
                     className="rounded-full px-2 py-0.5 bg-teal-500/15 border border-teal-500/35 text-teal-300 font-medium"
-                    title={d.injectionSite ? `Stelle: ${d.injectionSite}` : undefined}
+                    title={
+                      d.injectionSite
+                        ? `${tr("Stelle", "Site")}: ${translateInjectionSiteLoc(d.injectionSite, locale)}`
+                        : undefined
+                    }
                   >
-                    {formatShortDateDe(d.takenAt)}
-                    {d.injectionSite ? ` · ${d.injectionSite.split(" ")[0]}` : ""}
+                    {formatShortDateLoc(d.takenAt, locale)}
+                    {d.injectionSite
+                      ? ` · ${translateInjectionSiteLoc(d.injectionSite, locale).split(" ")[0]}`
+                      : ""}
                   </span>
                 ))}
                 {plan.dosesInRange.length === 0 && (
-                  <span className="text-[var(--text-muted)]">keine im gewählten Ausschnitt</span>
+                  <span className="text-[var(--text-muted)]">{tr("keine im gewählten Ausschnitt", "none in the selected range")}</span>
                 )}
               </div>
             </div>
@@ -1147,6 +1161,7 @@ export function RegionInfluenceHeatmap({
   allowTriggers,
 }: RegionInfluenceHeatmapProps) {
   const [tab, setTab] = useState<MatrixTabId>("weather");
+  const { tr, locale } = useI18n();
 
   if (!matrix || matrix.regions.length === 0) return null;
 
@@ -1170,7 +1185,7 @@ export function RegionInfluenceHeatmap({
       const c = cells[reg.regionId]?.[col.id];
       if (c && c.count >= 2) {
         topPairs.push({
-          regionLabel: SHORT_REGION_LABELS[reg.regionId] ?? reg.label,
+          regionLabel: getHeadRegionLabelLoc(reg.regionId, locale, true),
           colLabel: col.shortLabel,
           count: c.count,
           regionPct: c.regionPct,
@@ -1189,10 +1204,10 @@ export function RegionInfluenceHeatmap({
   );
 
   const tabs: Array<{ id: MatrixTabId; label: string }> = [
-    { id: "weather", label: "Wetter & Luftdruck" },
-    { id: "typeAndAltitude", label: "Art & Höhe" },
+    { id: "weather", label: tr("Wetter & Luftdruck", "Weather & air pressure") },
+    { id: "typeAndAltitude", label: tr("Art & Höhe", "Type & altitude") },
     ...(allowTriggers
-      ? [{ id: "triggers" as const, label: "Auslöser & Ernährung" }]
+      ? [{ id: "triggers" as const, label: tr("Auslöser & Ernährung", "Triggers & nutrition") }]
       : []),
   ];
 
@@ -1202,16 +1217,19 @@ export function RegionInfluenceHeatmap({
         <div className="min-w-0">
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Grid3X3 className="w-4 h-4 text-fuchsia-400 shrink-0" />
-            <span>Heatmap: Schmerzbereiche × Einflüsse</span>
+            <span>{tr("Heatmap: Schmerzbereiche × Einflüsse", "Heatmap: pain areas × influences")}</span>
           </h3>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Zeigt, welche Kopfbereiche typischerweise bei welchem Wetter, welcher Kopfschmerzart, Höhe oder welchem Auslöser auftreten.
+            {tr(
+              "Zeigt, welche Kopfbereiche typischerweise bei welchem Wetter, welcher Kopfschmerzart, Höhe oder welchem Auslöser auftreten.",
+              "Shows which head areas typically occur with which weather, headache type, altitude, or trigger."
+            )}
           </p>
         </div>
 
         <div
           role="tablist"
-          aria-label="Einflussgruppe für Schmerzbereich-Heatmap"
+          aria-label={tr("Einflussgruppe für Schmerzbereich-Heatmap", "Influence group for the pain-area heatmap")}
           className="inline-flex flex-wrap rounded-xl p-0.5 bg-[var(--surface-elevated)] border border-[var(--border)] gap-0.5"
         >
           {tabs.map((t) => (
@@ -1236,7 +1254,7 @@ export function RegionInfluenceHeatmap({
       {/* Top-Muster-Zusammenfassung auf einen Blick */}
       {topPairs.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="text-[var(--text-muted)] font-medium">Stärkste Muster:</span>
+          <span className="text-[var(--text-muted)] font-medium">{tr("Stärkste Muster:", "Strongest patterns:")}</span>
           {topPairs.slice(0, 3).map((p, idx) => (
             <span
               key={`${p.regionLabel}-${p.colLabel}-${idx}`}
@@ -1250,7 +1268,10 @@ export function RegionInfluenceHeatmap({
 
       {cols.length === 0 ? (
         <div className="rounded-xl p-5 bg-[var(--surface-elevated)] text-center text-xs text-[var(--text-muted)]">
-          Für diese Einflussgruppe liegen im gewählten Zeitraum noch keine Einträge vor.
+          {tr(
+            "Für diese Einflussgruppe liegen im gewählten Zeitraum noch keine Einträge vor.",
+            "No entries yet for this influence group in the selected period."
+          )}
         </div>
       ) : (
         <div className="w-full max-w-full overflow-x-auto pb-1">
@@ -1258,12 +1279,12 @@ export function RegionInfluenceHeatmap({
             <thead>
               <tr>
                 <th className="text-left text-[11px] font-semibold text-[var(--text-muted)] py-1 px-2 min-w-[140px]">
-                  Kopfbereich
+                  {tr("Kopfbereich", "Head area")}
                 </th>
                 {cols.map((col) => (
                   <th
                     key={col.id}
-                    title={`${col.label} (${col.totalEpisodes} Episoden)`}
+                    title={tr(`${col.label} (${col.totalEpisodes} Episoden)`, `${col.label} (${col.totalEpisodes} episodes)`)}
                     className="text-center text-[11px] font-semibold text-[var(--text-muted)] py-1 px-1.5 min-w-[76px]"
                   >
                     <div className="leading-tight">{col.shortLabel}</div>
@@ -1276,7 +1297,7 @@ export function RegionInfluenceHeatmap({
             </thead>
             <tbody>
               {matrix.regions.map((reg) => {
-                const shortName = SHORT_REGION_LABELS[reg.regionId] ?? reg.label;
+                const shortName = getHeadRegionLabelLoc(reg.regionId, locale, true);
                 return (
                   <tr key={reg.regionId}>
                     <td className="py-1 px-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)]">
@@ -1287,7 +1308,7 @@ export function RegionInfluenceHeatmap({
                             {shortName}
                           </div>
                           <div className="text-[10px] text-[var(--text-muted)]">
-                            {reg.totalEpisodes}× ges.
+                            {reg.totalEpisodes}× {tr("ges.", "total")}
                           </div>
                         </div>
                       </div>
@@ -1312,7 +1333,10 @@ export function RegionInfluenceHeatmap({
                       return (
                         <td
                           key={`${reg.regionId}-${col.id}`}
-                          title={`${reg.label} bei „${col.label}“: ${cell.count}× (${cell.regionPct}% aller ${shortName}-Episoden, Ø NRS ${cell.avgIntensity}/10)`}
+                          title={tr(
+                            `${reg.label} bei „${col.label}“: ${cell.count}× (${cell.regionPct}% aller ${shortName}-Episoden, Ø NRS ${cell.avgIntensity}/10)`,
+                            `${reg.label} with "${col.label}": ${cell.count}× (${cell.regionPct}% of all ${shortName} episodes, Ø NRS ${cell.avgIntensity}/10)`
+                          )}
                           className="text-center rounded-lg border py-1.5 px-1 transition"
                           style={{
                             backgroundColor: `color-mix(in srgb, ${pInfo.color} ${Math.round(
@@ -1340,17 +1364,20 @@ export function RegionInfluenceHeatmap({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
         <span>
-          Zelle = Häufigkeit (N×), Ø Schmerzstärke (NRS) und Anteil an diesem Kopfbereich (%).
+          {tr(
+            "Zelle = Häufigkeit (N×), Ø Schmerzstärke (NRS) und Anteil an diesem Kopfbereich (%).",
+            "Cell = frequency (N×), Ø pain intensity (NRS) and share of this head area (%)."
+          )}
         </span>
         <span className="inline-flex items-center gap-2">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-yellow-400/60" /> leicht
+            <span className="w-2.5 h-2.5 rounded-sm bg-yellow-400/60" /> {tr("leicht", "mild")}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-orange-500/70" /> mittel
+            <span className="w-2.5 h-2.5 rounded-sm bg-orange-500/70" /> {tr("mittel", "moderate")}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-red-500/80" /> stark
+            <span className="w-2.5 h-2.5 rounded-sm bg-red-500/80" /> {tr("stark", "severe")}
           </span>
         </span>
       </div>

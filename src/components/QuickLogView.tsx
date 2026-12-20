@@ -21,23 +21,24 @@ import type {
   UserProfile,
   WeatherSnapshotDto,
 } from "@/lib/client-types";
+import type { ViewMode } from "@/lib/preferences";
+import { requestBrowserLocation } from "@/lib/client-types";
 import {
-  formatDuration,
-  formatTimeDe,
-  requestBrowserLocation,
-} from "@/lib/client-types";
-import {
-  CLINICAL_SYMPTOM_MAP,
-  getPainLevelInfo,
-  HEAD_REGION_MAP,
-  HEADACHE_TYPE_MAP,
   HEADACHE_TYPES,
-  IMPAIRMENT_LABELS,
   normalizeHeadacheType,
   type HeadacheType,
   type ImpairmentLevel,
 } from "@/lib/constants";
-import { useTranslations } from "@/lib/i18n";
+import {
+  formatDurationLoc,
+  formatTimeLoc,
+  getHeadacheTypeLoc,
+  getHeadRegionLabelLoc,
+  getImpairmentLabelLoc,
+  getPainLevelInfoLoc,
+  getSymptomLabelLoc,
+  useI18n,
+} from "@/lib/i18n";
 import { HeadMap } from "./HeadMap";
 import { PainSlider } from "./PainSlider";
 import { SymptomsSelector } from "./SymptomsSelector";
@@ -50,6 +51,14 @@ interface QuickLogViewProps {
   user: UserProfile;
   activeEpisode: EpisodeDto | null;
   tags: TagDto[];
+  /**
+   * Presentation mode:
+   * - "advanced": compact core logging only (type, intensity, head areas,
+   *   medication/relief chips, start/stop).
+   * - "pro": additionally shows notes, the ICHD-3 symptoms section and
+   *   standalone context entries.
+   */
+  viewMode?: ViewMode;
   onRefreshAll: () => Promise<void>;
   onTagCreated: (tag: TagDto) => void;
 }
@@ -58,10 +67,11 @@ export function QuickLogView({
   user,
   activeEpisode,
   tags,
+  viewMode = "pro",
   onRefreshAll,
   onTagCreated,
 }: QuickLogViewProps) {
-  const { t } = useTranslations();
+  const { t, tr, locale } = useI18n();
   const [intensity, setIntensity] = useState<number>(5);
   const [headacheType, setHeadacheType] = useState<HeadacheType>("headache");
   const [regionLevels, setRegionLevels] = useState<Record<string, number>>({});
@@ -329,8 +339,12 @@ export function QuickLogView({
       });
       if (res.ok) {
         await onRefreshAll();
+        const typeLabel = getHeadacheTypeLoc(nextType, locale).label;
         showFeedback(
-          `Kopfschmerzart auf „${HEADACHE_TYPE_MAP[nextType].label}“ geändert.`
+          tr(
+            `Kopfschmerzart auf „${typeLabel}“ geändert.`,
+            `Headache type changed to "${typeLabel}".`
+          )
         );
       }
     } finally {
@@ -423,8 +437,14 @@ export function QuickLogView({
               <span className="flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[var(--brand)]" />
                 {gpsStatus === "locating"
-                  ? "Standort & aktuelles Wetter werden ermittelt…"
-                  : "Kein Standort gesetzt (Standard-Ort kann in den Einstellungen hinterlegt werden)"}
+                  ? tr(
+                      "Standort & aktuelles Wetter werden ermittelt…",
+                      "Determining location & current weather…"
+                    )
+                  : tr(
+                      "Kein Standort gesetzt (Standard-Ort kann in den Einstellungen hinterlegt werden)",
+                      "No location set (a default location can be configured in settings)"
+                    )}
               </span>
             </div>
           )}
@@ -445,15 +465,33 @@ export function QuickLogView({
           <div className="flex flex-col gap-1">
             <strong className="text-rose-200 text-sm">
               {activeDurationMinutes >= 72 * 60
-                ? "Hinweis: Kopfschmerz dauert bereits über 72 Stunden an"
-                : "Medizinischer Warnhinweis bei sehr starken Schmerzen (9–10/10)"}
+                ? tr(
+                    "Hinweis: Kopfschmerz dauert bereits über 72 Stunden an",
+                    "Note: headache has already lasted more than 72 hours"
+                  )
+                : tr(
+                    "Medizinischer Warnhinweis bei sehr starken Schmerzen (9–10/10)",
+                    "Medical warning for very severe pain (9–10/10)"
+                  )}
             </strong>
             <p className="text-[var(--text)] leading-relaxed">
-              Bei <strong>schlagartig einsetzendem Vernichtungskopfschmerz</strong> (Maximum in unter 1 Minute),
-              <strong> Fieber/Nackensteifigkeit</strong>, <strong>Lähmungen</strong>, <strong>Sprach- oder Sehstörungen</strong>,
-              Bewusstseinsstörungen, nach einem Kopftrauma oder bei unbekannt heftigen Beschwerden
-              bitte umgehend ärztliche Hilfe bzw. den <strong>Notruf 112</strong> kontaktieren.
-              Bei Migräne-Attacken über 72 Stunden (Status migraenosus) ist eine zeitnahe ärztliche Abklärung sinnvoll.
+              {tr("Bei ", "For ")}
+              <strong>{tr("schlagartig einsetzendem Vernichtungskopfschmerz", "sudden-onset thunderclap headache")}</strong>
+              {tr(" (Maximum in unter 1 Minute), ", " (maximum within under 1 minute), ")}
+              <strong>{tr("Fieber/Nackensteifigkeit", "fever / neck stiffness")}</strong>
+              {tr(", ", ", ")}
+              <strong>{tr("Lähmungen", "paralysis")}</strong>
+              {tr(", ", ", ")}
+              <strong>{tr("Sprach- oder Sehstörungen", "speech or visual disturbances")}</strong>
+              {tr(
+                ", Bewusstseinsstörungen, nach einem Kopftrauma oder bei unbekannt heftigen Beschwerden bitte umgehend ärztliche Hilfe bzw. den ",
+                ", impaired consciousness, after head trauma or with unknown severe symptoms, seek medical help immediately or contact "
+              )}
+              <strong>{tr("Notruf 112", "emergency number 112")}</strong>
+              {tr(
+                " kontaktieren. Bei Migräne-Attacken über 72 Stunden (Status migraenosus) ist eine zeitnahe ärztliche Abklärung sinnvoll.",
+                ". For migraine attacks lasting over 72 hours (status migrainosus), prompt medical assessment is advisable."
+              )}
             </p>
           </div>
         </div>
@@ -466,17 +504,19 @@ export function QuickLogView({
             <div className="flex flex-col gap-1">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-orange-400">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
-                Kopfschmerz aktiv
+                {tr("Kopfschmerz aktiv", "Headache active")}
               </div>
               <div className="text-2xl font-bold flex items-center gap-2">
                 <Clock className="w-5 h-5 text-orange-400" />
-                <span>{formatDuration(activeDurationMinutes)}</span>
+                <span>{formatDurationLoc(activeDurationMinutes, locale)}</span>
               </div>
               <div className="text-xs text-[var(--text-muted)]">
-                Gestartet um {formatTimeDe(activeEpisode.startedAt)} · Aktuell:{" "}
-                <strong style={{ color: getPainLevelInfo(activeEpisode.latestIntensity).color }}>
+                {tr("Gestartet um", "Started at")}{" "}
+                {formatTimeLoc(activeEpisode.startedAt, locale)} ·{" "}
+                {tr("Aktuell:", "Current:")}{" "}
+                <strong style={{ color: getPainLevelInfoLoc(activeEpisode.latestIntensity, locale).color }}>
                   {activeEpisode.latestIntensity}/10 (
-                  {getPainLevelInfo(activeEpisode.latestIntensity).label})
+                  {getPainLevelInfoLoc(activeEpisode.latestIntensity, locale).label})
                 </strong>
               </div>
             </div>
@@ -488,14 +528,14 @@ export function QuickLogView({
               className="w-full sm:w-auto rounded-2xl px-6 py-4 font-bold text-base bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 disabled:opacity-50 transition flex items-center justify-center gap-2.5"
             >
               <Square className="w-5 h-5 fill-current" />
-              <span>{busy ? "Speichere…" : "Kopfschmerz beendet (Stop)"}</span>
+              <span>{busy ? tr("Speichere…", "Saving…") : tr("Kopfschmerz beendet (Stop)", "Headache ended (Stop)")}</span>
             </button>
           </div>
 
           {/* 1-Tipp Kopfschmerzart-Auswahl während laufender Episode */}
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium text-[var(--text-muted)] mr-1">
-              Art:
+              {tr("Art:", "Type:")}
             </span>
             {HEADACHE_TYPES.map((ht) => {
               const active = headacheType === ht.id;
@@ -516,7 +556,7 @@ export function QuickLogView({
                       : undefined
                   }
                 >
-                  {ht.shortLabel}
+                  {getHeadacheTypeLoc(ht.id, locale).shortLabel}
                 </button>
               );
             })}
@@ -538,10 +578,10 @@ export function QuickLogView({
                 {lastEntries.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[var(--text-muted)] font-medium">
-                      Letzte Kopfbereiche:
+                      {tr("Letzte Kopfbereiche:", "Last head areas:")}
                     </span>
                     {lastEntries.map(([regId, lvl]) => {
-                      const info = getPainLevelInfo(lvl);
+                      const info = getPainLevelInfoLoc(lvl, locale);
                       return (
                         <span
                           key={`last-${regId}`}
@@ -555,7 +595,7 @@ export function QuickLogView({
                             className="w-2 h-2 rounded-full"
                             style={{ backgroundColor: info.color }}
                           />
-                          <span>{HEAD_REGION_MAP[regId]?.label ?? regId}</span>
+                          <span>{getHeadRegionLabelLoc(regId, locale)}</span>
                           <strong style={{ color: info.color }}>{lvl}/10</strong>
                         </span>
                       );
@@ -567,25 +607,25 @@ export function QuickLogView({
                   activeEpisode.events.length > 0) && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[var(--text-muted)] font-medium">
-                      Bisheriger Verlauf:
+                      {tr("Bisheriger Verlauf:", "Previous course:")}
                     </span>
                     {activeEpisode.readings.map((r) => (
                       <span
                         key={r.id}
                         className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 border font-medium"
                         style={{
-                          backgroundColor: `${getPainLevelInfo(r.intensity).color}22`,
-                          borderColor: `${getPainLevelInfo(r.intensity).color}70`,
+                          backgroundColor: `${getPainLevelInfoLoc(r.intensity, locale).color}22`,
+                          borderColor: `${getPainLevelInfoLoc(r.intensity, locale).color}70`,
                         }}
                       >
-                        {formatTimeDe(r.recordedAt)} ·{" "}
+                        {formatTimeLoc(r.recordedAt, locale)} ·{" "}
                         <strong>{r.intensity}/10</strong>
                         {r.regions.length > 0 && (
                           <span className="opacity-85">
                             (
                             {r.regions
                               .map((id) => {
-                                const name = HEAD_REGION_MAP[id]?.label ?? id;
+                                const name = getHeadRegionLabelLoc(id, locale);
                                 const rl = r.regionLevels?.[id];
                                 return rl ? `${name} ${rl}` : name;
                               })
@@ -600,7 +640,7 @@ export function QuickLogView({
                         key={ev.id}
                         className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 bg-sky-500/15 border border-sky-500/40 text-sky-300"
                       >
-                        {formatTimeDe(ev.occurredAt)} · {ev.label}
+                        {formatTimeLoc(ev.occurredAt, locale)} · {ev.label}
                         {ev.dosage ? ` (${ev.dosage})` : ""}
                       </span>
                     ))}
@@ -614,9 +654,12 @@ export function QuickLogView({
         <section className="card p-5 flex flex-col gap-3.5">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-bold">Schnell-Erfassung</h2>
+              <h2 className="text-lg font-bold">{tr("Schnell-Erfassung", "Quick log")}</h2>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                Ein Knopfdruck startet die Attacke und sichert automatisch Zeit, Standort & Wetter/Luftdruck.
+                {tr(
+                  "Ein Knopfdruck startet die Attacke und sichert automatisch Zeit, Standort & Wetter/Luftdruck.",
+                  "One tap starts the episode and automatically records time, location & weather/air pressure."
+                )}
               </p>
             </div>
             <button
@@ -628,15 +671,18 @@ export function QuickLogView({
               <Play className="w-5 h-5 fill-current" />
               <span>
                 {busy
-                  ? "Starte…"
-                  : `${HEADACHE_TYPE_MAP[headacheType].shortLabel} starten`}
+                  ? tr("Starte…", "Starting…")
+                  : tr(
+                      `${getHeadacheTypeLoc(headacheType, locale).shortLabel} starten`,
+                      `Start ${getHeadacheTypeLoc(headacheType, locale).shortLabel}`
+                    )}
               </span>
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border)]/70">
             <span className="text-[11px] font-medium text-[var(--text-muted)] mr-1">
-              Kopfschmerzart:
+              {tr("Kopfschmerzart:", "Headache type:")}
             </span>
             {HEADACHE_TYPES.map((ht) => {
               const active = headacheType === ht.id;
@@ -656,7 +702,7 @@ export function QuickLogView({
                       : undefined
                   }
                 >
-                  {ht.shortLabel}
+                  {getHeadacheTypeLoc(ht.id, locale).shortLabel}
                 </button>
               );
             })}
@@ -668,14 +714,14 @@ export function QuickLogView({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
         <section className="card p-4 sm:p-5 flex flex-col gap-3 min-w-0">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold">Schmerzbereich am Kopf</h3>
+            <h3 className="text-sm font-bold">{tr("Schmerzbereich am Kopf", "Pain area on head")}</h3>
             {Object.keys(regionLevels).length > 0 && (
               <button
                 type="button"
                 onClick={() => setRegionLevels({})}
                 className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
               >
-                Zurücksetzen
+                {tr("Zurücksetzen", "Reset")}
               </button>
             )}
           </div>
@@ -694,8 +740,8 @@ export function QuickLogView({
             max={10}
             label={
               activeEpisode
-                ? "Gesamt-Schmerzlevel anpassen (NRS 0–10)"
-                : "Gesamt-Schmerzlevel (NRS 1–10)"
+                ? tr("Gesamt-Schmerzlevel anpassen (NRS 0–10)", "Adjust overall pain level (NRS 0–10)")
+                : tr("Gesamt-Schmerzlevel (NRS 1–10)", "Overall pain level (NRS 1–10)")
             }
           />
 
@@ -709,32 +755,43 @@ export function QuickLogView({
               <Sliders className="w-4 h-4" />
               <span>
                 {busy
-                  ? "Speichere…"
-                  : `Neuen Messpunkt (${intensity}/10${
-                      Object.keys(regionLevels).length > 0
-                        ? ` · ${Object.keys(regionLevels).length} Bereich(e)`
-                        : ""
-                    }) speichern`}
+                  ? tr("Speichere…", "Saving…")
+                  : tr(
+                      `Neuen Messpunkt (${intensity}/10${
+                        Object.keys(regionLevels).length > 0
+                          ? ` · ${Object.keys(regionLevels).length} Bereich(e)`
+                          : ""
+                      }) speichern`,
+                      `Save new reading (${intensity}/10${
+                        Object.keys(regionLevels).length > 0
+                          ? ` · ${Object.keys(regionLevels).length} area(s)`
+                          : ""
+                      })`
+                    )}
               </span>
             </button>
-          ) : (
+          ) : viewMode === "pro" ? (
             <div className="flex flex-col gap-2">
               <label className="text-xs font-medium text-[var(--text-muted)]">
-                Notiz (optional)
+                {tr("Notiz (optional)", "Note (optional)")}
               </label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="z. B. pochend, Lichtempfindlichkeit, Aura…"
+                placeholder={tr(
+                  "z. B. pochend, Lichtempfindlichkeit, Aura…",
+                  "e.g. throbbing, light sensitivity, aura…"
+                )}
                 className="w-full rounded-xl px-3 py-2 text-sm bg-[var(--surface-elevated)] border border-[var(--border)] focus:outline-none focus:border-[var(--brand)] resize-none"
               />
             </div>
-          )}
+          ) : null}
         </section>
       </div>
 
-      {/* OPTIONAL: ICHD-3 BEGLEITSYMPTOME, CHARAKTER & BEEINTRÄCHTIGUNG */}
+      {/* OPTIONAL: ICHD-3 BEGLEITSYMPTOME, CHARAKTER & BEEINTRÄCHTIGUNG (nur im Profi-Modus) */}
+      {viewMode === "pro" && (
       <section className="card p-4 flex flex-col gap-3">
         <button
           type="button"
@@ -745,15 +802,21 @@ export function QuickLogView({
             <Stethoscope className="w-4 h-4 text-violet-400 shrink-0" />
             <div className="min-w-0">
               <div className="text-sm font-bold flex flex-wrap items-center gap-2">
-                <span>Begleitsymptome, Charakter & Beeinträchtigung (optional)</span>
+                <span>{tr("Begleitsymptome, Charakter & Beeinträchtigung (optional)", "Associated symptoms, character & impairment (optional)")}</span>
                 {(symptoms.length > 0 || impairment) && (
                   <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-violet-500/20 border border-violet-400/50 text-violet-200">
-                    {symptoms.length + (impairment ? 1 : 0)} gewählt
+                    {tr(
+                      `${symptoms.length + (impairment ? 1 : 0)} gewählt`,
+                      `${symptoms.length + (impairment ? 1 : 0)} selected`
+                    )}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Hilft Ärzt:innen bei der Einordnung nach ICHD-3 (z. B. Migräne, Aura, Spannung, Cluster)
+                {tr(
+                  "Hilft Ärzt:innen bei der Einordnung nach ICHD-3 (z. B. Migräne, Aura, Spannung, Cluster)",
+                  "Helps clinicians classify according to ICHD-3 (e.g. migraine, aura, tension, cluster)"
+                )}
               </p>
             </div>
           </div>
@@ -768,7 +831,7 @@ export function QuickLogView({
           <div className="flex flex-wrap gap-1.5">
             {impairment && (
               <span className="rounded-full px-2.5 py-0.5 text-[11px] bg-amber-500/15 border border-amber-400/40 text-amber-200">
-                {IMPAIRMENT_LABELS[impairment]}
+                {getImpairmentLabelLoc(impairment, locale)}
               </span>
             )}
             {symptoms.map((id) => (
@@ -776,7 +839,7 @@ export function QuickLogView({
                 key={id}
                 className="rounded-full px-2.5 py-0.5 text-[11px] bg-violet-500/15 border border-violet-400/40 text-violet-200"
               >
-                {CLINICAL_SYMPTOM_MAP[id]?.label ?? id}
+                {getSymptomLabelLoc(id, locale)}
               </span>
             ))}
           </div>
@@ -789,6 +852,7 @@ export function QuickLogView({
               onChangeSymptoms={setSymptoms}
               impairment={impairment}
               onChangeImpairment={setImpairment}
+              headacheType={headacheType}
               compact
             />
             {activeEpisode && (
@@ -798,22 +862,26 @@ export function QuickLogView({
                 onClick={handleSaveActiveSymptoms}
                 className="self-end rounded-xl px-4 py-2 text-xs font-semibold bg-violet-500/25 border border-violet-400/60 text-violet-100 hover:bg-violet-500/35 disabled:opacity-50"
               >
-                Symptome zur laufenden Attacke speichern
+                {tr("Symptome zur laufenden Attacke speichern", "Save symptoms to the current episode")}
               </button>
             )}
           </div>
         )}
       </section>
+      )}
 
       {/* MULTISELECT: MEDIKAMENTE, PROPHYLAXE, HILFEN, ERNÄHRUNG & AUSLÖSER */}
       <section className="card p-4 sm:p-5 flex flex-col gap-4 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold">
-              Akutmedikation, Prophylaxe, Hilfen, Ernährung & Auslöser (optional)
+              {tr("Akutmedikation, Prophylaxe, Hilfen, Ernährung & Auslöser (optional)", "Acute medication, prophylaxis, aids, nutrition & triggers (optional)")}
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Die am häufigsten genutzten Einträge stehen automatisch ganz vorne. Prophylaxe wird getrennt von Akutmedikamenten gezählt.
+              {tr(
+                "Die am häufigsten genutzten Einträge stehen automatisch ganz vorne. Prophylaxe wird getrennt von Akutmedikamenten gezählt.",
+                "The most frequently used entries automatically appear first. Prophylaxis is counted separately from acute medication."
+              )}
             </p>
           </div>
         </div>
@@ -836,20 +904,25 @@ export function QuickLogView({
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>
-                  {selectedTags.length} Auswahl jetzt zur Attacke hinzufügen
+                  {tr(
+                    `${selectedTags.length} Auswahl jetzt zur Attacke hinzufügen`,
+                    `Add ${selectedTags.length} selection(s) to the episode now`
+                  )}
                 </span>
               </button>
             ) : (
               <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleLogSelectedTags(null)}
-                  className="rounded-xl px-4 py-2.5 text-xs font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] transition flex items-center gap-1.5"
-                >
-                  <PlusCircle className="w-4 h-4 text-[var(--brand)]" />
-                  <span>Nur als Begleitinfo speichern (ohne Kopfschmerz)</span>
-                </button>
+                {viewMode === "pro" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleLogSelectedTags(null)}
+                    className="rounded-xl px-4 py-2.5 text-xs font-semibold bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] transition flex items-center gap-1.5"
+                  >
+                    <PlusCircle className="w-4 h-4 text-[var(--brand)]" />
+                    <span>{tr("Nur als Begleitinfo speichern (ohne Kopfschmerz)", "Save as accompanying info only (without headache)")}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busy}
@@ -857,7 +930,7 @@ export function QuickLogView({
                   className="rounded-xl px-4 py-2.5 text-xs font-semibold bg-orange-500 text-white hover:bg-orange-400 transition flex items-center gap-1.5"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Mit Auswahl Kopfschmerz starten</span>
+                  <span>{tr("Mit Auswahl Kopfschmerz starten", "Start headache with selection")}</span>
                 </button>
               </>
             )}
@@ -872,7 +945,7 @@ export function QuickLogView({
           className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
         >
           <RefreshCw className="w-3.5 h-3.5" />
-          <span>Aktualisieren</span>
+          <span>{tr("Aktualisieren", "Refresh")}</span>
         </button>
       </div>
     </div>

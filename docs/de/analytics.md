@@ -100,6 +100,11 @@ Deshalb normiert das Kopfschmerztagebuch **7 Wetter-Faktoren** gegen die tatsäc
 
 Ab einem **Risiko-Faktor von ≥ 1,8×** (und mindestens 5 Episoden) wird ein statistisch auffälliger Zusammenhang hervorgehoben.
 
+### Wetter-Vorlauf (1–3 Tage) & Trefferquote
+Manche Menschen spüren einen Wetterumschwung **1–3 Tage im Voraus** — die Attacke beginnt, bevor die Front eintrifft. Diese Karte prüft das mit zwei komplementären Kennzahlen:
+- **Vorlauf-Risiko:** Anteil deiner Attacken, auf die innerhalb von 1–3 Tagen ein Wetterumschwung folgt (Kombination aus **Druck-, Temperatur- und Regenwechsel**), verglichen mit der Basisrate im Zeitraum (`×`-Faktor) — inklusive Verteilung auf **Tag 1 / 2 / 3**.
+- **Trefferquote:** Bei wie vielen Wetterumschwüngen begann 1–3 Tage **vorher** eine Attacke („wie oft die Vorhersage stimmte“).
+
 ### 3-Spuren-Muster-Heatmap & 2D-Matrix (Höhe × Luftdruck)
 Zeigt **Schmerzstärke**, **Luftdruck/Druckabfall** und **Höhe ü. NN** zeitlich synchron in drei parallelen Spuren untereinander (oder umschaltbar als 2D-Kreuztabelle). Koinzidenzen aus Druckabfall und Attackenstart sind visuell markiert.
 

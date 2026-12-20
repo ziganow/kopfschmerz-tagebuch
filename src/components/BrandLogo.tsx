@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
+
 interface BrandLogoProps {
   size?: "sm" | "md" | "lg" | "xl";
   variant?: "default" | "doctor";
@@ -22,6 +24,7 @@ export function BrandLogo({
   variant = "default",
   className = "",
 }: BrandLogoProps) {
+  const { tr } = useI18n();
   const s = SIZE_MAP[size];
   const isDoctor = variant === "doctor";
 
@@ -30,7 +33,7 @@ export function BrandLogo({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/icon-192.png?v=2"
-        alt="Kopfschmerztagebuch Logo"
+        alt={tr("Kopfschmerztagebuch Logo", "Headache Diary logo")}
         width={64}
         height={64}
         className={`${s.box} object-cover ring-1 ring-white/15 shadow-sm select-none`}

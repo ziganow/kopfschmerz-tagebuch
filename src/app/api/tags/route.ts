@@ -7,12 +7,23 @@ import { tags } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { DEFAULT_TAGS } from "@/lib/constants";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate, type Locale } from "@/lib/i18n/types";
 
-const createTagSchema = z.object({
-  category: z.enum(["medication", "prophylaxis", "relief", "nutrition", "trigger"]),
-  name: z.string().trim().min(1, "Name darf nicht leer sein").max(80),
-  defaultDosage: z.string().trim().max(40).nullable().optional(),
-});
+function makeCreateTagSchema(locale: Locale) {
+  return z.object({
+    category: z.enum(["medication", "prophylaxis", "relief", "nutrition", "trigger"]),
+    name: z
+      .string()
+      .trim()
+      .min(
+        1,
+        translate(locale, "Name darf nicht leer sein", "Name must not be empty")
+      )
+      .max(80),
+    defaultDosage: z.string().trim().max(40).nullable().optional(),
+  });
+}
 
 const patchTagSchema = z.object({
   id: z.string().min(1),
@@ -22,9 +33,13 @@ const patchTagSchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
@@ -165,16 +180,24 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
-  const parsed = createTagSchema.safeParse(body);
+  const parsed = makeCreateTagSchema(locale).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -238,15 +261,22 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = patchTagSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Ungültige Eingaben" }, { status: 400 });
+    return NextResponse.json(
+      { error: translate(locale, "Ungültige Eingaben", "Invalid input") },
+      { status: 400 }
+    );
   }
 
   const db = await getDb();
@@ -256,7 +286,10 @@ export async function PATCH(req: Request) {
     .where(and(eq(tags.id, parsed.data.id), eq(tags.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Tag nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Tag nicht gefunden.", "Tag not found.") },
+      { status: 404 }
+    );
   }
 
   const updates: Partial<typeof tags.$inferInsert> = {};

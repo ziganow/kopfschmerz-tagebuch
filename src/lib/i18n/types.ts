@@ -14,6 +14,9 @@ export const LOCALE_LABELS: Record<Locale, { short: string; native: string }> = 
 
 export const LOCALE_STORAGE_KEY = "kopf_locale_v1";
 
+/** Cookie mirroring the active locale so server routes can localize their responses. */
+export const LOCALE_COOKIE_NAME = "kopf_locale";
+
 /** Safely normalizes untrusted input (URL query, DB, browser) to a supported locale. */
 export function normalizeLocale(input: unknown, fallback: Locale = "de"): Locale {
   if (typeof input !== "string") return fallback;

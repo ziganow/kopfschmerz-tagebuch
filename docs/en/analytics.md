@@ -100,6 +100,11 @@ Headache Diary therefore normalizes **7 weather factors** against the actual hou
 
 Factors reaching a **Risk Ratio ≥ 1.8×** (with at least 5 episodes) are highlighted as statistically notable patterns.
 
+### Weather Lead Time (1–3 days) & Hit Rate
+Some people sense a weather change **1–3 days in advance** — the attack begins before the front arrives. This card checks that with two complementary figures:
+- **Lead-time risk:** share of your attacks followed by a weather change within 1–3 days (a combination of **pressure, temperature, and rain** changes), compared with the base rate across the period (a `×` factor) — including a **day 1 / 2 / 3** breakdown.
+- **Hit rate:** in how many weather changes an attack had started 1–3 days **beforehand** ("how often the forecast was correct").
+
 ### 3-Track Pattern Heatmap & 2D Matrix (Altitude × Pressure)
 Aligns **pain intensity**, **barometric pressure / drops**, and **altitude** synchronously in three stacked tracks (or toggleable as a 2D cross-table), flagging coincidences where a pressure drop aligns with headache onset.
 

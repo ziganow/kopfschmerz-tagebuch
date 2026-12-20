@@ -21,6 +21,7 @@ import {
   classifyMedicationMoh,
   isMigraineType,
   normalizeHeadacheType,
+  parseCustomSymptomId,
   type ImpairmentLevel,
   type TagCategory,
 } from "@/lib/constants";
@@ -33,6 +34,8 @@ import {
   buildRegionInfluenceMatrix,
   computeProphylaxisAnalytics,
 } from "./clinical-analytics";
+import type { Locale } from "@/lib/i18n/types";
+import { getWeatherConditionLabelLoc } from "@/lib/i18n/clinical";
 
 const LOCAL_TZ = process.env.TZ || "Europe/Berlin";
 const LOCAL_DAY_FMT = new Intl.DateTimeFormat("en-CA", {
@@ -41,11 +44,18 @@ const LOCAL_DAY_FMT = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
-const LOCAL_MONTH_FMT = new Intl.DateTimeFormat("de-DE", {
-  timeZone: LOCAL_TZ,
-  month: "short",
-  year: "numeric",
-});
+const LOCAL_MONTH_FMT_BY_LOCALE: Record<Locale, Intl.DateTimeFormat> = {
+  de: new Intl.DateTimeFormat("de-DE", {
+    timeZone: LOCAL_TZ,
+    month: "short",
+    year: "numeric",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    timeZone: LOCAL_TZ,
+    month: "short",
+    year: "numeric",
+  }),
+};
 
 const LOCAL_HOUR_FMT = new Intl.DateTimeFormat("de-DE", {
   timeZone: LOCAL_TZ,
@@ -75,10 +85,10 @@ function nextLocalDateKey(dateKey: string): string {
   )}-${String(dt.getUTCDate()).padStart(2, "0")}`;
 }
 
-function formatMonthLabel(monthKey: string): string {
+function formatMonthLabel(monthKey: string, locale: Locale = "de"): string {
   const [y, m] = monthKey.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, 15, 12, 0, 0));
-  return LOCAL_MONTH_FMT.format(dt).replace(".", "");
+  return LOCAL_MONTH_FMT_BY_LOCALE[locale].format(dt).replace(".", "");
 }
 
 function isProphylaxisEntry(label: string, category: string): boolean {
@@ -475,6 +485,28 @@ export interface HeatmapMatrixCell {
   maxIntensity: number;
 }
 
+/**
+ * Weather-sensitivity with a lead time (1–3 days): some headaches begin
+ * before a weather change arrives. Two complementary figures are computed:
+ * a lead-time risk ratio (episode → change within 1–3 days) and a "hit rate"
+ * (change → how often an episode started in the 1–3 days beforehand).
+ */
+export interface WeatherLeadTimeInsight {
+  /** Length of the forward look-ahead window in days (1–3). */
+  leadWindowDays: number;
+  sampleEpisodes: number;
+  episodesWithFollowingChange: number;
+  episodePct: number;
+  baselinePct: number | null;
+  riskRatio: number | null;
+  status: "elevated" | "moderate" | "normal" | "insufficient";
+  changeEventCount: number;
+  eventsWithPrecedingEpisode: number;
+  hitRatePct: number | null;
+  byLeadDay: Array<{ days: 1 | 2 | 3; episodes: number }>;
+  summary: string;
+}
+
 export interface PatternInsights {
   sampleEpisodes: number;
   baselineHours: number;
@@ -486,6 +518,209 @@ export interface PatternInsights {
   triggerCorrelations: TriggerCorrelationRow[];
   matrixByTrend: Record<string, Record<string, HeatmapMatrixCell>>;
   matrixBySystem: Record<string, Record<string, HeatmapMatrixCell>>;
+  weatherLeadTime: WeatherLeadTimeInsight;
+}
+
+interface HourPoint {
+  ts: number;
+  p: number | null;
+  temp: number | null;
+  hum: number | null;
+  precip: number | null;
+  cond: string | null;
+  delta3h: number | null;
+  delta24h: number | null;
+  tempDelta24h: number | null;
+}
+
+/**
+ * Sorts the hourly weather series and derives per-hour pressure (3h & 24h) and
+ * 24h temperature deltas. Shared by the base-rate weather signals and the
+ * lead-time (weather-sensitivity) analysis.
+ */
+function computeHourlyDeltas(weatherHourly: WeatherHourly[]): HourPoint[] {
+  const sorted = [...weatherHourly]
+    .map((w) => ({
+      ts: new Date(w.hourIso).getTime(),
+      p: w.pressureHpa,
+      temp: w.temperatureC,
+      hum: w.humidityPct,
+      precip: w.precipitationMm,
+      cond: w.condition,
+    }))
+    .filter((w) => Number.isFinite(w.ts))
+    .sort((a, b) => a.ts - b.ts);
+
+  return sorted.map((w, idx) => {
+    let delta3h: number | null = null;
+    let delta24h: number | null = null;
+    let tempDelta24h: number | null = null;
+    for (let j = idx - 1; j >= 0; j--) {
+      const diffH = (w.ts - sorted[j].ts) / 3_600_000;
+      if (
+        delta3h == null &&
+        diffH >= 2.5 &&
+        diffH <= 4.5 &&
+        w.p != null &&
+        sorted[j].p != null
+      ) {
+        delta3h = Number((w.p - sorted[j].p!).toFixed(1));
+      }
+      if (diffH >= 22 && diffH <= 26) {
+        if (delta24h == null && w.p != null && sorted[j].p != null) {
+          delta24h = Number((w.p - sorted[j].p!).toFixed(1));
+        }
+        if (tempDelta24h == null && w.temp != null && sorted[j].temp != null) {
+          tempDelta24h = Number((w.temp - sorted[j].temp!).toFixed(1));
+        }
+        break;
+      }
+      if (diffH > 26) break;
+    }
+    return { ...w, delta3h, delta24h, tempDelta24h };
+  });
+}
+
+/** Forward look-ahead window (days) used by the weather lead-time analysis. */
+const WEATHER_LEAD_WINDOW_DAYS = 3;
+const WEATHER_LEAD_WINDOW_MS = WEATHER_LEAD_WINDOW_DAYS * 24 * 3_600_000;
+/** Two qualifying hours belong to the same weather-change event if closer than this. */
+const WEATHER_CHANGE_EVENT_GAP_MS = 12 * 3_600_000;
+
+/**
+ * A "weather-change event" is a pressure swing (24h ≥ 6 hPa), a temperature swing
+ * (24h ≥ 6 °C) or precipitation — i.e. the tried-and-tested combination of
+ * pressure + temperature + rain. Consecutive qualifying hours are collapsed into
+ * a single event keyed by the first qualifying hour.
+ */
+function collectWeatherChangeEvents(
+  hourly: HourPoint[],
+  isPrecipWeather: (precip: number | null, cond: string | null) => boolean
+): number[] {
+  const events: number[] = [];
+  let lastTs: number | null = null;
+  for (const w of hourly) {
+    const isChange =
+      (w.delta24h != null && Math.abs(w.delta24h) >= 6) ||
+      (w.tempDelta24h != null && Math.abs(w.tempDelta24h) >= 6) ||
+      isPrecipWeather(w.precip, w.cond);
+    if (!isChange) continue;
+    if (lastTs == null || w.ts - lastTs > WEATHER_CHANGE_EVENT_GAP_MS) {
+      events.push(w.ts);
+    }
+    lastTs = w.ts;
+  }
+  return events;
+}
+
+/** Day (1–3) of the first weather-change event starting within the lead window after `startTs`, else null. */
+function leadDayToNextChange(changeEventTs: number[], startTs: number): 1 | 2 | 3 | null {
+  for (const ts of changeEventTs) {
+    const diff = ts - startTs;
+    if (diff < 0) continue;
+    if (diff > WEATHER_LEAD_WINDOW_MS) break;
+    return (Math.min(3, Math.floor(diff / (24 * 3_600_000)) + 1) as 1 | 2 | 3);
+  }
+  return null;
+}
+
+function computeWeatherLeadTimeInsight(args: {
+  hourlyWithDelta: HourPoint[];
+  inWindowWeather: HourPoint[];
+  enrichedEpisodes: EnrichedEpisode[];
+  baselineHours: number;
+  sufficientSample: boolean;
+  isPrecipWeather: (precip: number | null, cond: string | null) => boolean;
+}): WeatherLeadTimeInsight {
+  const { hourlyWithDelta, inWindowWeather, enrichedEpisodes, baselineHours, sufficientSample, isPrecipWeather } = args;
+
+  const changeEventTs = collectWeatherChangeEvents(hourlyWithDelta, isPrecipWeather);
+  const episodeStarts = enrichedEpisodes
+    .map((ep) => new Date(ep.startedAt).getTime())
+    .filter((ts) => Number.isFinite(ts))
+    .sort((a, b) => a - b);
+
+  // (a) Lead-time risk: how many episodes precede a change within 1–3 days.
+  let episodesWithFollowingChange = 0;
+  const byLeadDayMap: Record<1 | 2 | 3, number> = { 1: 0, 2: 0, 3: 0 };
+  for (const startTs of episodeStarts) {
+    const leadDay = leadDayToNextChange(changeEventTs, startTs);
+    if (leadDay != null) {
+      episodesWithFollowingChange += 1;
+      byLeadDayMap[leadDay] += 1;
+    }
+  }
+
+  // Baseline: share of hours (in window) followed by a change within the lead window.
+  let hoursWithFollowingChange = 0;
+  for (const w of inWindowWeather) {
+    if (leadDayToNextChange(changeEventTs, w.ts) != null) hoursWithFollowingChange += 1;
+  }
+
+  // (b) Hit rate: how many change events were preceded by an episode 1–3 days earlier.
+  let eventsWithPrecedingEpisode = 0;
+  for (const ts of changeEventTs) {
+    const windowStart = ts - WEATHER_LEAD_WINDOW_MS;
+    if (episodeStarts.some((s) => s >= windowStart && s < ts)) {
+      eventsWithPrecedingEpisode += 1;
+    }
+  }
+
+  const sampleEpisodes = episodeStarts.length;
+  const changeEventCount = changeEventTs.length;
+  const episodePct =
+    sampleEpisodes > 0 ? Math.round((episodesWithFollowingChange / sampleEpisodes) * 100) : 0;
+  const baselinePct =
+    baselineHours > 0 ? Math.round((hoursWithFollowingChange / baselineHours) * 100) : null;
+  const riskRatio =
+    baselinePct != null && baselinePct > 0 && sampleEpisodes > 0
+      ? Number(
+          (episodesWithFollowingChange / sampleEpisodes / (hoursWithFollowingChange / baselineHours)).toFixed(1)
+        )
+      : null;
+  const hitRatePct =
+    changeEventCount > 0
+      ? Math.round((eventsWithPrecedingEpisode / changeEventCount) * 100)
+      : null;
+
+  const insufficient =
+    !sufficientSample || sampleEpisodes < 5 || baselineHours < 24 || changeEventCount === 0;
+
+  const status: WeatherLeadTimeInsight["status"] = insufficient
+    ? "insufficient"
+    : riskRatio != null && riskRatio >= 1.8
+    ? "elevated"
+    : riskRatio != null && riskRatio >= 1.3
+    ? "moderate"
+    : "normal";
+
+  const byLeadDay = ([1, 2, 3] as const).map((days) => ({
+    days,
+    episodes: byLeadDayMap[days],
+  }));
+
+  const summary = insufficient
+    ? changeEventCount === 0
+      ? "Im Zeitraum wurde kein klarer Wetterumschwung (Druck-, Temperatur- oder Regenwechsel) registriert."
+      : `Noch zu wenig Daten für eine Vorlauf-Aussage (${sampleEpisodes} Attacken, ${changeEventCount} Wetterumschwünge).`
+    : status === "elevated" || status === "moderate"
+    ? `Wetterfühligkeit mit Vorlauf: Bei ${episodePct}% der Attacken folgte innerhalb von 1–3 Tagen ein Wetterumschwung (${riskRatio}× häufiger als im Durchschnitt). Die Vorhersage traf bei ${hitRatePct}% der Wetterumschwünge zu.`
+    : `Kein ausgeprägter Vorlauf (${episodePct}% der Attacken vs. ${baselinePct}% der Zeit). Die Vorhersage traf bei ${hitRatePct}% der Wetterumschwünge zu.`;
+
+  return {
+    leadWindowDays: WEATHER_LEAD_WINDOW_DAYS,
+    sampleEpisodes,
+    episodesWithFollowingChange,
+    episodePct,
+    baselinePct,
+    riskRatio,
+    status,
+    changeEventCount,
+    eventsWithPrecedingEpisode,
+    hitRatePct,
+    byLeadDay,
+    summary,
+  };
 }
 
 export interface TimelineAnalyticsResult {
@@ -566,7 +801,8 @@ export function computeTimelineStats(
   rangeEvents: ContextEvent[],
   fromIso?: string,
   toIso?: string,
-  weatherHourly: WeatherHourly[] = []
+  weatherHourly: WeatherHourly[] = [],
+  locale: Locale = "de"
 ): TimelineAnalyticsResult["stats"] {
   const nowTs = Date.now();
   const parsedFrom = fromIso ? new Date(fromIso).getTime() : NaN;
@@ -764,7 +1000,11 @@ export function computeTimelineStats(
       if (ep.startWeather.condition) {
         const prev = conditionMap.get(ep.startWeather.condition);
         conditionMap.set(ep.startWeather.condition, {
-          label: ep.startWeather.conditionLabel || ep.startWeather.condition,
+          label: getWeatherConditionLabelLoc(
+            ep.startWeather.condition,
+            ep.startWeather.conditionLabel || ep.startWeather.condition,
+            locale
+          ),
           count: (prev?.count ?? 0) + 1,
         });
       }
@@ -879,7 +1119,7 @@ export function computeTimelineStats(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([monthKey, m]) => ({
       monthKey,
-      monthLabel: formatMonthLabel(monthKey),
+      monthLabel: formatMonthLabel(monthKey, locale),
       headacheDays: m.headacheDays.size,
       migraineDays: m.migraineDays.size,
       tensionHeadacheDays: m.tensionHeadacheDays.size,
@@ -928,18 +1168,6 @@ export function computeTimelineStats(
     maxIntensity: b.maxInt,
   }));
 
-  const sortedWeather = [...weatherHourly]
-    .map((w) => ({
-      ts: new Date(w.hourIso).getTime(),
-      p: w.pressureHpa,
-      temp: w.temperatureC,
-      hum: w.humidityPct,
-      precip: w.precipitationMm,
-      cond: w.condition,
-    }))
-    .filter((w) => Number.isFinite(w.ts))
-    .sort((a, b) => a.ts - b.ts);
-
   const isPrecipWeather = (precip: number | null, cond: string | null): boolean =>
     (precip != null && precip >= 0.2) ||
     cond === "rain" ||
@@ -947,28 +1175,7 @@ export function computeTimelineStats(
     cond === "storm";
 
   // Für jede Stunde 3h-Druckänderung, 24h-Druckänderung & 24h-Temperaturumschwung berechnen
-  const hourlyWithDelta = sortedWeather.map((w, idx) => {
-    let delta3h: number | null = null;
-    let delta24h: number | null = null;
-    let tempDelta24h: number | null = null;
-    for (let j = idx - 1; j >= 0; j--) {
-      const diffH = (w.ts - sortedWeather[j].ts) / 3_600_000;
-      if (delta3h == null && diffH >= 2.5 && diffH <= 4.5 && w.p != null && sortedWeather[j].p != null) {
-        delta3h = Number((w.p - sortedWeather[j].p!).toFixed(1));
-      }
-      if (diffH >= 22 && diffH <= 26) {
-        if (delta24h == null && w.p != null && sortedWeather[j].p != null) {
-          delta24h = Number((w.p - sortedWeather[j].p!).toFixed(1));
-        }
-        if (tempDelta24h == null && w.temp != null && sortedWeather[j].temp != null) {
-          tempDelta24h = Number((w.temp - sortedWeather[j].temp!).toFixed(1));
-        }
-        break;
-      }
-      if (diffH > 26) break;
-    }
-    return { ...w, delta3h, delta24h, tempDelta24h };
-  });
+  const hourlyWithDelta = computeHourlyDeltas(weatherHourly);
 
   const inWindowWeather = hasExplicitBounds
     ? hourlyWithDelta.filter((w) => w.ts >= parsedFrom && w.ts <= parsedTo)
@@ -1234,6 +1441,21 @@ export function computeTimelineStats(
       basePrecipCount
     ),
   ];
+
+  // Wetter-Vorlauf (Wetterfühligkeit): Manche Attacken kündigen sich 1–3 Tage vor
+  // einem Wetterumschwung an. Zwei komplementäre Kennzahlen:
+  //  (a) Vorlauf-Risiko: Anteil der Attacken, auf die innerhalb von 1–3 Tagen ein
+  //      signifikanter Wetterumschwung folgt, vs. Basisrate → riskRatio.
+  //  (b) Trefferquote: Anteil der Wetterumschwünge, denen 1–3 Tage vorher eine
+  //      Attacke vorausging (hitRatePct).
+  const weatherLeadTime = computeWeatherLeadTimeInsight({
+    hourlyWithDelta,
+    inWindowWeather,
+    enrichedEpisodes,
+    baselineHours,
+    sufficientSample,
+    isPrecipWeather,
+  });
 
   // Medikamenten- & Hilfen-Wirkungsanalyse (IHS 2h-Endpunkt: Schmerz vor Einnahme vs. 20 Min.–2,5 Std. danach)
   const epById = new Map<string, EnrichedEpisode>(
@@ -1513,8 +1735,12 @@ export function computeTimelineStats(
     topSymptoms: Array.from(symptomMap.entries())
       .map(([id, c]) => ({
         id,
-        label: CLINICAL_SYMPTOM_MAP[id]?.label ?? id,
-        group: CLINICAL_SYMPTOM_MAP[id]?.group ?? "associated",
+        label:
+          CLINICAL_SYMPTOM_MAP[id]?.label ?? parseCustomSymptomId(id)?.text ?? id,
+        group:
+          CLINICAL_SYMPTOM_MAP[id]?.group ??
+          parseCustomSymptomId(id)?.group ??
+          "associated",
         count: c,
       }))
       .sort((a, b) => b.count - a.count),
@@ -1558,6 +1784,7 @@ export function computeTimelineStats(
       triggerCorrelations,
       matrixByTrend: finalizeMatrix(matrixTrendAcc),
       matrixBySystem: finalizeMatrix(matrixSystemAcc),
+      weatherLeadTime,
     },
     typeBreakdown: {
       headache: {
@@ -1632,6 +1859,7 @@ export async function buildTimelineAnalytics(
     fromIso: string;
     toIso: string;
     headacheTypeFilter?: "all" | "headache" | "migraine" | "cluster";
+    locale?: Locale;
   }
 ): Promise<TimelineAnalyticsResult> {
   const db = await getDb();
@@ -1760,7 +1988,8 @@ export async function buildTimelineAnalytics(
       rangeEvents,
       opts.fromIso,
       opts.toIso,
-      hourlyWeather
+      hourlyWeather,
+      opts.locale ?? "de"
     ),
   };
 }

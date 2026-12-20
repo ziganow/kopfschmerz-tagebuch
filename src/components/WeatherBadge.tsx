@@ -2,7 +2,13 @@
 
 import { ArrowDownRight, ArrowUpRight, Minus, MapPin, Gauge } from "lucide-react";
 import type { WeatherSnapshotDto } from "@/lib/client-types";
-import { classifyPressure, classifyPressureTrend, interpretWmoCode } from "@/lib/constants";
+import { classifyPressure } from "@/lib/constants";
+import {
+  getPressureSystemLabelLoc,
+  getPressureTrendLabelLoc,
+  getWeatherLabelLoc,
+  useI18n,
+} from "@/lib/i18n";
 
 interface WeatherBadgeProps {
   weather: WeatherSnapshotDto | null;
@@ -10,11 +16,14 @@ interface WeatherBadgeProps {
 }
 
 export function WeatherBadge({ weather, compact = false }: WeatherBadgeProps) {
+  const { tr, locale } = useI18n();
+
   if (!weather) return null;
 
-  const wmo = interpretWmoCode(weather.weatherCode);
+  const wmo = getWeatherLabelLoc(weather.weatherCode, weather.conditionLabel, locale);
   const pressure = classifyPressure(weather.pressureHpa);
-  const trendLabel = classifyPressureTrend(weather.pressureDelta3h);
+  const pressureLabel = getPressureSystemLabelLoc(pressure.system, locale);
+  const trendLabel = getPressureTrendLabelLoc(weather.pressureDelta3h, locale);
 
   const delta = weather.pressureDelta3h;
   const TrendIcon =
@@ -36,19 +45,19 @@ export function WeatherBadge({ weather, compact = false }: WeatherBadgeProps) {
       <div className="inline-flex flex-wrap items-center gap-1.5 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-[var(--surface-elevated)] border border-[var(--border)]">
           <span>{wmo.emoji}</span>
-          <span>{weather.conditionLabel || wmo.label}</span>
+          <span>{wmo.label}</span>
           {weather.temperatureC != null && (
             <span className="font-medium">{Math.round(weather.temperatureC)}°C</span>
           )}
         </span>
         {weather.pressureHpa != null && (
           <span
-            title="Meereshöhen-Luftdruck (MSLP, auf Meereshöhe reduziert)"
+            title={tr("Meereshöhen-Luftdruck (MSLP, auf Meereshöhe reduziert)", "Mean sea level pressure (MSLP, reduced to sea level)")}
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border font-medium ${pressureBadgeClass}`}
           >
             <Gauge className="w-3 h-3" />
             <span>
-              {Math.round(weather.pressureHpa)} hPa MSLP · {pressure.label}
+              {Math.round(weather.pressureHpa)} hPa MSLP · {pressureLabel}
             </span>
             {delta != null && (
               <span className="inline-flex items-center opacity-85">
@@ -70,7 +79,7 @@ export function WeatherBadge({ weather, compact = false }: WeatherBadgeProps) {
         </span>
         <div>
           <div className="font-semibold text-sm flex items-center gap-1.5">
-            <span>{weather.conditionLabel || wmo.label}</span>
+            <span>{wmo.label}</span>
             {weather.temperatureC != null && (
               <span>· {weather.temperatureC.toFixed(1)} °C</span>
             )}
@@ -83,7 +92,7 @@ export function WeatherBadge({ weather, compact = false }: WeatherBadgeProps) {
               </>
             )}
             {weather.humidityPct != null && (
-              <span>· {Math.round(weather.humidityPct)}% Luftfeuchte</span>
+              <span>· {Math.round(weather.humidityPct)}% {tr("Luftfeuchte", "humidity")}</span>
             )}
           </div>
         </div>
@@ -91,13 +100,13 @@ export function WeatherBadge({ weather, compact = false }: WeatherBadgeProps) {
 
       {weather.pressureHpa != null && (
         <div
-          title="Meereshöhen-Luftdruck (MSLP, auf Meereshöhe reduziert)"
+          title={tr("Meereshöhen-Luftdruck (MSLP, auf Meereshöhe reduziert)", "Mean sea level pressure (MSLP, reduced to sea level)")}
           className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 border ${pressureBadgeClass}`}
         >
           <Gauge className="w-4 h-4 shrink-0" />
           <div>
             <div className="font-semibold">
-              {Math.round(weather.pressureHpa)} hPa (MSLP) · {pressure.label}
+              {Math.round(weather.pressureHpa)} hPa (MSLP) · {pressureLabel}
             </div>
             {delta != null && (
               <div className="text-[11px] opacity-85 flex items-center gap-0.5">

@@ -6,6 +6,8 @@ import { users } from "@/db/schema";
 import { getCurrentUser, hashSecret, verifySecret } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { parsePreferencesJson } from "@/lib/preferences";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate, type Locale } from "@/lib/i18n/types";
 
 const timelinePrefsSchema = z.object({
   rangeMode: z.enum(["preset", "custom"]).optional(),
@@ -19,39 +21,58 @@ const timelinePrefsSchema = z.object({
   patternHeatmapMode: z.enum(["tracks", "matrix"]).optional(),
 });
 
-const updateProfileSchema = z.object({
-  displayName: z.string().trim().min(2).max(80).optional(),
-  birthDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Geburtsdatum bitte im Format JJJJ-MM-TT angeben")
-    .nullable()
-    .optional(),
-  defaultLat: z.number().min(-90).max(90).nullable().optional(),
-  defaultLon: z.number().min(-180).max(180).nullable().optional(),
-  defaultLocationName: z.string().trim().max(120).nullable().optional(),
-  currentPassword: z.string().optional(),
-  newPassword: z.string().min(8).max(128).optional(),
-  preferences: z
-    .object({
-      timeline: timelinePrefsSchema.optional(),
-      activityLogFilter: z.enum(["all", "doctor", "security", "diary"]).optional(),
-      historyMode: z.enum(["list", "diary"]).optional(),
-      diarySubView: z.enum(["day", "week", "month", "year", "list"]).optional(),
-    })
-    .optional(),
-});
+function makeUpdateProfileSchema(locale: Locale) {
+  return z.object({
+    displayName: z.string().trim().min(2).max(80).optional(),
+    birthDate: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}$/,
+        translate(
+          locale,
+          "Geburtsdatum bitte im Format JJJJ-MM-TT angeben",
+          "Please enter date of birth in YYYY-MM-DD format"
+        )
+      )
+      .nullable()
+      .optional(),
+    defaultLat: z.number().min(-90).max(90).nullable().optional(),
+    defaultLon: z.number().min(-180).max(180).nullable().optional(),
+    defaultLocationName: z.string().trim().max(120).nullable().optional(),
+    currentPassword: z.string().optional(),
+    newPassword: z.string().min(8).max(128).optional(),
+    preferences: z
+      .object({
+        timeline: timelinePrefsSchema.optional(),
+        activityLogFilter: z.enum(["all", "doctor", "security", "diary"]).optional(),
+        historyMode: z.enum(["list", "diary"]).optional(),
+        diarySubView: z.enum(["day", "week", "month", "year", "list"]).optional(),
+        viewMode: z.enum(["simple", "advanced", "pro"]).optional(),
+        prefillTags: z.boolean().optional(),
+      })
+      .optional(),
+  });
+}
 
 export async function PATCH(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
-  const parsed = updateProfileSchema.safeParse(body);
+  const parsed = makeUpdateProfileSchema(locale).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -92,7 +113,13 @@ export async function PATCH(req: Request) {
       !verifySecret(parsed.data.currentPassword, me.passwordHash)
     ) {
       return NextResponse.json(
-        { error: "Aktuelles Passwort stimmt nicht." },
+        {
+          error: translate(
+            locale,
+            "Aktuelles Passwort stimmt nicht.",
+            "Current password is incorrect."
+          ),
+        },
         { status: 400 }
       );
     }

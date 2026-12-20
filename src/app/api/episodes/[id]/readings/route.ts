@@ -8,6 +8,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
 import { hydrateEpisodes, recalcEpisodePeak } from "@/lib/episodes-service";
 import { fetchAndStoreWeatherSnapshot, reverseGeocodeLabel } from "@/lib/weather";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const addReadingSchema = z.object({
   recordedAt: z.string().datetime().optional(),
@@ -25,9 +27,13 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const db = await getDb();
@@ -37,14 +43,21 @@ export async function POST(
     .where(and(eq(episodes.id, id), eq(episodes.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Episode nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Episode nicht gefunden.", "Episode not found.") },
+      { status: 404 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = addReadingSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -57,7 +70,7 @@ export async function POST(
   if (!locationLabel && lat != null && lon != null) {
     locationLabel =
       parsed.data.latitude != null
-        ? (await reverseGeocodeLabel(lat, lon)) ??
+        ? (await reverseGeocodeLabel(lat, lon, locale)) ??
           `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`
         : user.defaultLocationName ?? `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
   }
@@ -134,15 +147,22 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
   const { id } = await context.params;
   const { searchParams } = new URL(req.url);
   const readingId = searchParams.get("readingId");
   if (!readingId) {
-    return NextResponse.json({ error: "readingId fehlt." }, { status: 400 });
+    return NextResponse.json(
+      { error: translate(locale, "readingId fehlt.", "readingId is missing.") },
+      { status: 400 }
+    );
   }
 
   const db = await getDb();
@@ -152,7 +172,10 @@ export async function DELETE(
     .where(and(eq(episodes.id, id), eq(episodes.userId, user.id)))
     .limit(1);
   if (!existing) {
-    return NextResponse.json({ error: "Episode nicht gefunden." }, { status: 404 });
+    return NextResponse.json(
+      { error: translate(locale, "Episode nicht gefunden.", "Episode not found.") },
+      { status: 404 }
+    );
   }
 
   await db

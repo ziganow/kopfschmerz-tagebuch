@@ -166,7 +166,7 @@ export const WHOLE_HEAD_REGIONS: HeadRegionId[] = [
 /** ICHD-3 / DMKG strukturierte Symptome & Schmerzcharakter (optional, 1-Tap) */
 export interface ClinicalSymptomOption {
   id: string;
-  group: "quality" | "associated" | "aura" | "autonomic";
+  group: "quality" | "associated" | "aura" | "autonomic" | "wellbeing";
   label: string;
 }
 
@@ -185,13 +185,32 @@ export const CLINICAL_SYMPTOMS: ClinicalSymptomOption[] = [
   { id: "worse_activity", group: "associated", label: "Stärker bei Bewegung" },
   { id: "neck_stiffness", group: "associated", label: "Nackenverspannung" },
   { id: "fatigue", group: "associated", label: "Erschöpfung / Müdigkeit" },
-  // Aura
+  // Aura (ICHD-3)
   { id: "aura_visual", group: "aura", label: "Seh-Aura (Flimmern/Ausfall)" },
   { id: "aura_sensory", group: "aura", label: "Sensible / Sprach-Aura" },
+  { id: "aura_motor", group: "aura", label: "Motorische Aura (Schwäche)" },
+  { id: "aura_brainstem", group: "aura", label: "Hirnstamm-Aura (Schwindel/Doppeltsehen)" },
+  { id: "aura_retinal", group: "aura", label: "Retinale Aura (einseitiger Sehverlust)" },
   // Autonome / Cluster-Symptome (ICHD-3 TAC)
   { id: "tearing_red_eye", group: "autonomic", label: "Tränendes / rotes Auge" },
+  { id: "eyelid_edema", group: "autonomic", label: "Lidödem (geschwollenes Augenlid)" },
   { id: "nasal_congestion", group: "autonomic", label: "Verstopfte / laufende Nase" },
+  { id: "facial_sweating", group: "autonomic", label: "Stirn-/Gesichtsschweiß" },
+  { id: "flushing", group: "autonomic", label: "Gesichtsrötung / Flush" },
+  { id: "ear_fullness", group: "autonomic", label: "Ohr-Völlegefühl" },
+  { id: "miosis_ptosis", group: "autonomic", label: "Kleine Pupille / hängendes Lid" },
   { id: "restlessness", group: "autonomic", label: "Bewegungsunruhe" },
+  // Befinden / körperlicher & emotionaler Zustand (Kontext)
+  { id: "wb_stress", group: "wellbeing", label: "Stress / Anspannung" },
+  { id: "wb_exhausted", group: "wellbeing", label: "Erschöpft / ausgelaugt" },
+  { id: "wb_poor_sleep", group: "wellbeing", label: "Schlecht geschlafen" },
+  { id: "wb_well_rested", group: "wellbeing", label: "Gut ausgeruht" },
+  { id: "wb_relaxed", group: "wellbeing", label: "Entspannt" },
+  { id: "wb_hungry", group: "wellbeing", label: "Hunger" },
+  { id: "wb_dehydrated", group: "wellbeing", label: "Wenig getrunken / Durst" },
+  { id: "wb_low_mood", group: "wellbeing", label: "Niedergeschlagen" },
+  { id: "wb_screen_time", group: "wellbeing", label: "Viel Bildschirmzeit" },
+  { id: "wb_exertion", group: "wellbeing", label: "Körperliche Anstrengung" },
 ];
 
 export const CLINICAL_SYMPTOM_MAP: Record<string, ClinicalSymptomOption> = {
@@ -203,6 +222,42 @@ export const CLINICAL_SYMPTOM_MAP: Record<string, ClinicalSymptomOption> = {
     label: "Stärker bei Bewegung",
   },
 };
+
+/** Symptom group id shared by built-in ICHD-3 options and custom entries. */
+export type SymptomGroup = ClinicalSymptomOption["group"];
+
+const SYMPTOM_GROUPS: SymptomGroup[] = [
+  "quality",
+  "associated",
+  "aura",
+  "autonomic",
+  "wellbeing",
+];
+
+/**
+ * Custom symptoms are stored as plain strings in the episode's symptoms array.
+ * To restore them into the right category after reload, they are encoded as
+ * "custom:<group>:<text>".
+ */
+const CUSTOM_SYMPTOM_PREFIX = "custom:";
+
+export function buildCustomSymptomId(group: SymptomGroup, text: string): string {
+  return `${CUSTOM_SYMPTOM_PREFIX}${group}:${text}`;
+}
+
+/** Decodes a custom symptom id; returns null for built-in ICHD-3 ids. */
+export function parseCustomSymptomId(
+  id: string
+): { group: SymptomGroup; text: string } | null {
+  if (!id.startsWith(CUSTOM_SYMPTOM_PREFIX)) return null;
+  const rest = id.slice(CUSTOM_SYMPTOM_PREFIX.length);
+  const idx = rest.indexOf(":");
+  if (idx < 0) return null;
+  const group = rest.slice(0, idx) as SymptomGroup;
+  const text = rest.slice(idx + 1);
+  if (!SYMPTOM_GROUPS.includes(group) || !text) return null;
+  return { group, text };
+}
 
 export type ImpairmentLevel = "none" | "mild" | "severe";
 

@@ -22,16 +22,18 @@ import {
   PenLine,
 } from "lucide-react";
 import type { ContextEventDto, EpisodeDto, TagDto } from "@/lib/client-types";
-import { formatDuration, formatTimeDe } from "@/lib/client-types";
+import { classifyMedicationMoh, normalizeHeadacheType } from "@/lib/constants";
 import {
-  classifyMedicationMoh,
-  CLINICAL_SYMPTOM_MAP,
-  getPainLevelInfo,
-  HEAD_REGION_MAP,
-  HEADACHE_TYPE_MAP,
-  IMPAIRMENT_LABELS,
-  normalizeHeadacheType,
-} from "@/lib/constants";
+  formatDurationLoc,
+  formatTimeLoc,
+  getHeadacheTypeLoc,
+  getHeadRegionLabelLoc,
+  getImpairmentLabelLoc,
+  getPainLevelInfoLoc,
+  getSymptomLabelLoc,
+  useI18n,
+  type Locale,
+} from "@/lib/i18n";
 import type { DiarySubView } from "@/lib/preferences";
 import { WeatherBadge } from "./WeatherBadge";
 import { SmartDiaryEntryDialog } from "./SmartDiaryEntryDialog";
@@ -47,6 +49,8 @@ interface DiaryCalendarSectionProps {
   onDeleteEvent: (evId: string) => void;
   onRefreshAll: () => Promise<void>;
   onTagCreated: (tag: TagDto) => void;
+  /** Pre-select frequent & recently used tags in the smart entry assistant. */
+  prefillTags?: boolean;
 }
 
 interface DayBucket {
@@ -62,16 +66,18 @@ interface DayBucket {
   hasTriggerOrNutrition: boolean;
 }
 
-const WEEKDAYS_SHORT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-const WEEKDAYS_LONG = [
-  "Montag",
-  "Dienstag",
-  "Mittwoch",
-  "Donnerstag",
-  "Freitag",
-  "Samstag",
-  "Sonntag",
-];
+/** Locale-aware weekday name (index 0 = Monday … 6 = Sunday). */
+function weekdayName(
+  locale: Locale,
+  index: number,
+  width: "short" | "long"
+): string {
+  // 2024-01-01 is a Monday.
+  return new Date(2024, 0, 1 + index, 12, 0, 0).toLocaleDateString(
+    locale === "en" ? "en-GB" : "de-DE",
+    { weekday: width }
+  );
+}
 
 function toLocalDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -93,7 +99,7 @@ function addDays(dateKey: string, delta: number): string {
 
 function getMondayKey(dateKey: string): string {
   const d = parseDateKey(dateKey);
-  const dow = (d.getDay() + 6) % 7; // Mo=0 .. So=6
+  const dow = (d.getDay() + 6) % 7; // Mon=0 .. Sun=6
   d.setDate(d.getDate() - dow);
   return toLocalDateKey(d);
 }
@@ -107,9 +113,9 @@ function getIsoWeekNumber(dateKey: string): number {
   return Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 }
 
-function formatDayHeadingDe(dateKey: string): string {
+function formatDayHeading(dateKey: string, locale: Locale): string {
   const d = parseDateKey(dateKey);
-  return d.toLocaleDateString("de-DE", {
+  return d.toLocaleDateString(locale === "en" ? "en-GB" : "de-DE", {
     weekday: "long",
     day: "2-digit",
     month: "2-digit",
@@ -117,19 +123,26 @@ function formatDayHeadingDe(dateKey: string): string {
   });
 }
 
-function formatShortDayDe(dateKey: string): string {
+function formatShortDay(dateKey: string, locale: Locale): string {
   const d = parseDateKey(dateKey);
-  return d.toLocaleDateString("de-DE", {
+  return d.toLocaleDateString(locale === "en" ? "en-GB" : "de-DE", {
     day: "2-digit",
     month: "2-digit",
   });
 }
 
-function formatMonthTitleDe(year: number, monthIndex: number): string {
-  return new Date(year, monthIndex, 15).toLocaleDateString("de-DE", {
-    month: "long",
-    year: "numeric",
-  });
+function formatMonthTitle(
+  year: number,
+  monthIndex: number,
+  locale: Locale
+): string {
+  return new Date(year, monthIndex, 15).toLocaleDateString(
+    locale === "en" ? "en-GB" : "de-DE",
+    {
+      month: "long",
+      year: "numeric",
+    }
+  );
 }
 
 function isProphylaxisEv(ev: ContextEventDto): boolean {
@@ -149,10 +162,16 @@ export function DiaryCalendarSection({
   onDeleteEvent,
   onRefreshAll,
   onTagCreated,
+  prefillTags = false,
 }: DiaryCalendarSectionProps) {
+  const { tr, locale } = useI18n();
   const now = new Date();
   const todayKey = toLocalDateKey(now);
   const currentHalfSlot = now.getHours() * 2 + (now.getMinutes() >= 30 ? 1 : 0);
+
+  const weekdayShort = Array.from({ length: 7 }, (_, i) =>
+    weekdayName(locale, i, "short")
+  );
 
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [showFull24h, setShowFull24h] = useState(false);
@@ -163,7 +182,7 @@ export function DiaryCalendarSection({
   }));
   const [yearCursor, setYearCursor] = useState<number>(() => now.getFullYear());
 
-  // Intelligenter, minimaler Eingabe-Assistent (öffnet per Doppelklick auf 30-Min.-Zeile oder Tag)
+  // Smart, minimal entry assistant (opens via double-click on a 30-min row or day)
   const [smartEntry, setSmartEntry] = useState<{
     dateKey: string;
     hour: number;
@@ -182,7 +201,7 @@ export function DiaryCalendarSection({
     setSmartEntry({ dateKey, hour: resolvedHour, minute });
   }
 
-  // Alle Episoden & Begleitinfos tagesgenau (lokale Kalendertage) indizieren
+  // Index all episodes & context info by local calendar day
   const dayMap = useMemo(() => {
     const map = new Map<string, DayBucket>();
     const ensure = (key: string): DayBucket => {
@@ -255,7 +274,7 @@ export function DiaryCalendarSection({
     return map;
   }, [episodes, standaloneEvents, todayKey]);
 
-  // 30-Minuten-Slots für den 2-Spalten-Tageskalender (links 06:00–14:30 | rechts 15:00–23:30 bzw. 24h)
+  // 30-minute slots for the 2-column day calendar (left 06:00–14:30 | right 15:00–23:30 or 24h)
   const { leftSlots, rightSlots, epsBySlot, eventsBySlot, selectedDayBucket } = useMemo(() => {
     const bucket = dayMap.get(selectedDateKey) ?? null;
     const epMap = new Map<number, EpisodeDto[]>();
@@ -292,7 +311,7 @@ export function DiaryCalendarSection({
       for (let s = 0; s < 24; s++) left.push(s);
       for (let s = 24; s < 48; s++) right.push(s);
     } else {
-      // Klassisches Kalenderpedia-Blatt: 06:00–14:30 (18 Slots) | 15:00–23:30 (18 Slots)
+      // Classic calendar-pedia sheet: 06:00–14:30 (18 slots) | 15:00–23:30 (18 slots)
       for (let s = 12; s < 30; s++) left.push(s);
       for (let s = 30; s < 48; s++) right.push(s);
     }
@@ -306,7 +325,7 @@ export function DiaryCalendarSection({
     };
   }, [dayMap, selectedDateKey, showFull24h]);
 
-  // Monatsraster (Mo..So)
+  // Monthly grid (Mon..Sun)
   const { monthCells, monthStats } = useMemo(() => {
     const { year, month } = monthCursor;
     const firstOfMonth = new Date(year, month, 1, 12, 0, 0);
@@ -372,7 +391,7 @@ export function DiaryCalendarSection({
     };
   }, [monthCursor, dayMap]);
 
-  // Wochenraster (Links Mo–Mi | Rechts Do–So)
+  // Weekly grid (left Mon–Wed | right Thu–Sun)
   const { weekDays, weekStats, weekNumber } = useMemo(() => {
     const monKey = getMondayKey(selectedDateKey);
     const list: Array<{
@@ -388,7 +407,7 @@ export function DiaryCalendarSection({
     for (let i = 0; i < 7; i++) {
       const k = addDays(monKey, i);
       const b = dayMap.get(k) ?? null;
-      list.push({ dateKey: k, weekdayLong: WEEKDAYS_LONG[i], bucket: b });
+      list.push({ dateKey: k, weekdayLong: weekdayName(locale, i, "long"), bucket: b });
       if (b) {
         if (b.episodes.length > 0) headacheDays += 1;
         if (b.hasAcuteMed) acuteMedDays += 1;
@@ -411,9 +430,9 @@ export function DiaryCalendarSection({
         avgPeak: epCount > 0 ? Number((peakSum / epCount).toFixed(1)) : 0,
       },
     };
-  }, [selectedDateKey, dayMap]);
+  }, [selectedDateKey, dayMap, locale]);
 
-  // Jahresraster (12 Mini-Monate für yearCursor)
+  // Yearly grid (12 mini-months for yearCursor)
   const { yearMonths, yearStats } = useMemo(() => {
     const months: Array<{
       monthIndex: number;
@@ -443,9 +462,12 @@ export function DiaryCalendarSection({
       const startOffset = (firstOfMonth.getDay() + 6) % 7;
       const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
 
-      const name = new Date(yearCursor, m, 15).toLocaleDateString("de-DE", {
-        month: "long",
-      });
+      const name = new Date(yearCursor, m, 15).toLocaleDateString(
+        locale === "en" ? "en-GB" : "de-DE",
+        {
+          month: "long",
+        }
+      );
 
       let mHeadacheDays = 0;
       let mAcuteMedDays = 0;
@@ -519,7 +541,7 @@ export function DiaryCalendarSection({
         maxPeak,
       },
     };
-  }, [yearCursor, dayMap]);
+  }, [yearCursor, dayMap, locale]);
 
   function shiftMonth(delta: number) {
     setMonthCursor((prev) => {
@@ -536,7 +558,7 @@ export function DiaryCalendarSection({
   }
 
   function renderEpisodeCard(ep: EpisodeDto, compact = false) {
-    const peakInfo = getPainLevelInfo(ep.peakIntensity);
+    const peakInfo = getPainLevelInfoLoc(ep.peakIntensity, locale);
     const isOngoing = !ep.endedAt;
     return (
       <article
@@ -545,7 +567,7 @@ export function DiaryCalendarSection({
           e.stopPropagation();
           onEditEpisode(ep);
         }}
-        title="Doppelklick zum Bearbeiten"
+        title={tr("Doppelklick zum Bearbeiten", "Double-click to edit")}
         className={`rounded-xl ${
           compact ? "p-2.5" : "p-3"
         } bg-[var(--surface-elevated)]/90 border border-[var(--border)] hover:border-[var(--brand)]/60 transition flex flex-col gap-1.5 cursor-pointer`}
@@ -566,11 +588,14 @@ export function DiaryCalendarSection({
             <div className="min-w-0">
               <div className="font-semibold text-xs flex flex-wrap items-center gap-1.5">
                 <span>
-                  {formatTimeDe(ep.startedAt)}
-                  {ep.endedAt ? `–${formatTimeDe(ep.endedAt)}` : ""}
+                  {formatTimeLoc(ep.startedAt, locale)}
+                  {ep.endedAt ? `–${formatTimeLoc(ep.endedAt, locale)}` : ""}
                 </span>
                 {(() => {
-                  const ht = HEADACHE_TYPE_MAP[normalizeHeadacheType(ep.headacheType)];
+                  const ht = getHeadacheTypeLoc(
+                    normalizeHeadacheType(ep.headacheType),
+                    locale
+                  );
                   return (
                     <span
                       className="rounded-full px-1.5 py-0.2 text-[10px] font-bold border"
@@ -586,12 +611,12 @@ export function DiaryCalendarSection({
                 })()}
                 {isOngoing ? (
                   <span className="rounded-full px-1.5 py-0.2 text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40">
-                    Aktiv
+                    {tr("Aktiv", "Active")}
                   </span>
                 ) : (
                   <span className="text-[11px] font-normal text-[var(--text-muted)] inline-flex items-center gap-0.5">
                     <Clock className="w-3 h-3" />
-                    {formatDuration(ep.durationMinutes)}
+                    {formatDurationLoc(ep.durationMinutes, locale)}
                   </span>
                 )}
               </div>
@@ -599,7 +624,7 @@ export function DiaryCalendarSection({
                 <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
                   {ep.allRegions
                     .map((id) => {
-                      const lbl = HEAD_REGION_MAP[id]?.label ?? id;
+                      const lbl = getHeadRegionLabelLoc(id, locale);
                       const rl = ep.regionLevels?.[id];
                       return rl ? `${lbl} (${rl})` : lbl;
                     })
@@ -617,7 +642,7 @@ export function DiaryCalendarSection({
               type="button"
               onClick={() => onEditEpisode(ep)}
               className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)]"
-              aria-label="Episode bearbeiten"
+              aria-label={tr("Episode bearbeiten", "Edit episode")}
             >
               <Edit3 className="w-3.5 h-3.5" />
             </button>
@@ -625,7 +650,7 @@ export function DiaryCalendarSection({
               type="button"
               onClick={() => onDeleteEpisode(ep.id)}
               className="rounded-lg p-1 text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10"
-              aria-label="Episode löschen"
+              aria-label={tr("Episode löschen", "Delete episode")}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -639,7 +664,7 @@ export function DiaryCalendarSection({
           <div className="flex flex-wrap items-center gap-1">
             {ep.impairment && (
               <span className="rounded-full px-2 py-0.2 text-[10px] font-medium bg-amber-500/15 border border-amber-400/40 text-amber-200">
-                {IMPAIRMENT_LABELS[ep.impairment]}
+                {getImpairmentLabelLoc(ep.impairment, locale)}
               </span>
             )}
             {(ep.symptoms ?? []).slice(0, compact ? 2 : 5).map((symId) => (
@@ -647,7 +672,7 @@ export function DiaryCalendarSection({
                 key={symId}
                 className="rounded-full px-2 py-0.2 text-[10px] bg-violet-500/15 border border-violet-400/35 text-violet-200"
               >
-                {CLINICAL_SYMPTOM_MAP[symId]?.label ?? symId}
+                {getSymptomLabelLoc(symId, locale)}
               </span>
             ))}
             {ep.events.map((ev) => (
@@ -698,7 +723,7 @@ export function DiaryCalendarSection({
   function renderBookDaySlot(wd: (typeof weekDays)[number]) {
     const isToday = wd.dateKey === todayKey;
     const pain = wd.bucket?.maxPain ?? 0;
-    const painInfo = pain > 0 ? getPainLevelInfo(pain) : null;
+    const painInfo = pain > 0 ? getPainLevelInfoLoc(pain, locale) : null;
     const eps = wd.bucket?.episodes ?? [];
     const standalones = wd.bucket?.standaloneEvents ?? [];
 
@@ -728,12 +753,12 @@ export function DiaryCalendarSection({
                 {wd.weekdayLong}
               </span>
               <span className="text-xs text-[var(--text-muted)]">
-                {formatShortDayDe(wd.dateKey)}
+                {formatShortDay(wd.dateKey, locale)}
               </span>
             </button>
             {isToday && (
               <span className="rounded-full px-1.5 py-0.2 text-[9px] font-bold bg-[var(--brand)] text-slate-950 uppercase">
-                Heute
+                {tr("Heute", "Today")}
               </span>
             )}
             {painInfo && (
@@ -756,7 +781,7 @@ export function DiaryCalendarSection({
             className="rounded-lg px-2 py-1 text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] inline-flex items-center gap-1 shrink-0"
           >
             <PenLine className="w-3 h-3 text-[var(--brand)]" />
-            <span>Neu</span>
+            <span>{tr("Neu", "New")}</span>
           </button>
         </div>
 
@@ -776,7 +801,7 @@ export function DiaryCalendarSection({
               >
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <span className="text-[var(--text-muted)]">
-                    {formatTimeDe(ev.occurredAt)}
+                    {formatTimeLoc(ev.occurredAt, locale)}
                   </span>
                   <strong className="truncate">{ev.label}</strong>
                   {ev.dosage && <span className="opacity-75">({ev.dosage})</span>}
@@ -788,7 +813,7 @@ export function DiaryCalendarSection({
                   type="button"
                   onClick={() => onDeleteEvent(ev.id)}
                   className="p-0.5 text-[var(--text-muted)] hover:text-red-400 shrink-0"
-                  aria-label="Eintrag löschen"
+                  aria-label={tr("Eintrag löschen", "Delete entry")}
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -804,28 +829,28 @@ export function DiaryCalendarSection({
             className="flex-1 min-h-[48px] rounded-xl border border-dashed border-[var(--border)]/70 hover:border-[var(--brand)]/60 hover:bg-[var(--surface-elevated)]/30 transition flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-muted)]/70"
           >
             <Plus className="w-3.5 h-3.5 opacity-60" />
-            <span>Doppelklick zum Eintragen</span>
+            <span>{tr("Doppelklick zum Eintragen", "Double-click to add")}</span>
           </button>
         )}
       </section>
     );
   }
 
-  // Reihenfolge: Tag · Woche · Monat · Jahr (+ Liste)
+  // Order: day · week · month · year (+ list)
   const SUB_VIEWS: Array<{ id: DiarySubView; label: string; icon: React.ReactNode }> = [
-    { id: "day", label: "Tag", icon: <CalendarClock className="w-3.5 h-3.5" /> },
-    { id: "week", label: "Woche", icon: <CalendarRange className="w-3.5 h-3.5" /> },
-    { id: "month", label: "Monat", icon: <Calendar className="w-3.5 h-3.5" /> },
-    { id: "year", label: "Jahr", icon: <CalendarDays className="w-3.5 h-3.5" /> },
-    { id: "list", label: "Liste", icon: <List className="w-3.5 h-3.5" /> },
+    { id: "day", label: tr("Tag", "Day"), icon: <CalendarClock className="w-3.5 h-3.5" /> },
+    { id: "week", label: tr("Woche", "Week"), icon: <CalendarRange className="w-3.5 h-3.5" /> },
+    { id: "month", label: tr("Monat", "Month"), icon: <Calendar className="w-3.5 h-3.5" /> },
+    { id: "year", label: tr("Jahr", "Year"), icon: <CalendarDays className="w-3.5 h-3.5" /> },
+    { id: "list", label: tr("Liste", "List"), icon: <List className="w-3.5 h-3.5" /> },
   ];
 
-  const leftPageDays = weekDays.slice(0, 3); // Mo–Mi
-  const rightPageDays = weekDays.slice(3, 7); // Do–So
+  const leftPageDays = weekDays.slice(0, 3); // Mon–Wed
+  const rightPageDays = weekDays.slice(3, 7); // Thu–Sun
 
   return (
     <div className="flex flex-col gap-3.5">
-      {/* Ruhiger Sub-View Switcher: Tag | Woche | Monat | Jahr | Liste */}
+      {/* Calm sub-view switcher: Day | Week | Month | Year | List */}
       <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
         {SUB_VIEWS.map((v) => {
           const active = subView === v.id;
@@ -848,10 +873,10 @@ export function DiaryCalendarSection({
         })}
       </div>
 
-      {/* TAGESANSICHT: KLASSISCHER 2-SPALTEN-TAGESKALENDER IM 30-MINUTEN-RASTER */}
+      {/* DAY VIEW: CLASSIC 2-COLUMN DAY CALENDAR IN 30-MINUTE GRID */}
       {subView === "day" && (
         <div className="card p-4 sm:p-5 flex flex-col gap-4">
-          {/* Schlichte Kalenderblatt-Kopfzeile */}
+          {/* Plain calendar-sheet header */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button
@@ -860,19 +885,22 @@ export function DiaryCalendarSection({
                   setSelectedDateKey(addDays(selectedDateKey, -1));
                   setFocusedSlotIdx(null);
                 }}
-                aria-label="Vorheriger Tag"
+                aria-label={tr("Vorheriger Tag", "Previous day")}
                 className="rounded-lg p-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div>
                 <h3 className="text-base sm:text-lg font-bold leading-tight">
-                  Tageskalender · {formatDayHeadingDe(selectedDateKey)}
+                  {tr("Tageskalender", "Day calendar")} · {formatDayHeading(selectedDateKey, locale)}
                 </h3>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   {(selectedDayBucket?.episodes.length ?? 0) === 0
-                    ? "Doppelklick auf eine Uhrzeit zum Eintragen"
-                    : `${selectedDayBucket?.episodes.length} Attacke(n) · Max ${selectedDayBucket?.maxPain}/10 · Doppelklick für neuen Eintrag`}
+                    ? tr("Doppelklick auf eine Uhrzeit zum Eintragen", "Double-click a time to add an entry")
+                    : tr(
+                        `${selectedDayBucket?.episodes.length} Attacke(n) · Max ${selectedDayBucket?.maxPain}/10 · Doppelklick für neuen Eintrag`,
+                        `${selectedDayBucket?.episodes.length} attack(s) · Max ${selectedDayBucket?.maxPain}/10 · Double-click for a new entry`
+                      )}
                 </p>
               </div>
               <button
@@ -881,7 +909,7 @@ export function DiaryCalendarSection({
                   setSelectedDateKey(addDays(selectedDateKey, 1));
                   setFocusedSlotIdx(null);
                 }}
-                aria-label="Nächster Tag"
+                aria-label={tr("Nächster Tag", "Next day")}
                 className="rounded-lg p-1.5 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -895,7 +923,7 @@ export function DiaryCalendarSection({
                   onClick={jumpToToday}
                   className="rounded-lg px-2.5 py-1 text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
                 >
-                  Heute
+                  {tr("Heute", "Today")}
                 </button>
               )}
               <button
@@ -903,12 +931,12 @@ export function DiaryCalendarSection({
                 onClick={() => setShowFull24h((v) => !v)}
                 className="rounded-lg px-2.5 py-1 text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
               >
-                {showFull24h ? "06:00–23:30" : "24 Std"}
+                {showFull24h ? "06:00–23:30" : tr("24 Std", "24 h")}
               </button>
             </div>
           </div>
 
-          {/* 2-Spalten-Linienblatt (Links 06:00–14:30 | Rechts 15:00–23:30) */}
+          {/* 2-column ruled sheet (left 06:00–14:30 | right 15:00–23:30) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0">
             {[leftSlots, rightSlots].map((colSlots, colIdx) => (
               <div
@@ -950,7 +978,7 @@ export function DiaryCalendarSection({
                           : "hover:bg-[var(--surface-elevated)]/35"
                       }`}
                     >
-                      {/* Schlichte Uhrzeit links wie auf dem Kalenderblatt */}
+                      {/* Plain time on the left, like on the calendar sheet */}
                       <span
                         className={`w-11 shrink-0 text-xs tabular-nums pt-0.5 ${
                           isNow
@@ -963,7 +991,7 @@ export function DiaryCalendarSection({
                         {timeLabel}
                       </span>
 
-                      {/* Rechte Schreibzeile (komplett leer bis auf Einträge oder gezieltes +) */}
+                      {/* Right writing row (empty except for entries or a targeted +) */}
                       <div className="flex-1 min-w-0 flex flex-col gap-1">
                         {slotEps.map((ep) => renderEpisodeCard(ep, true))}
 
@@ -976,7 +1004,7 @@ export function DiaryCalendarSection({
                           >
                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               <span className="text-[var(--text-muted)]">
-                                {formatTimeDe(ev.occurredAt)}
+                                {formatTimeLoc(ev.occurredAt, locale)}
                               </span>
                               <strong className="truncate">{ev.label}</strong>
                               {ev.dosage && (
@@ -992,7 +1020,7 @@ export function DiaryCalendarSection({
                               type="button"
                               onClick={() => onDeleteEvent(ev.id)}
                               className="p-0.5 text-[var(--text-muted)] hover:text-red-400 shrink-0"
-                              aria-label="Eintrag löschen"
+                              aria-label={tr("Eintrag löschen", "Delete entry")}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1007,7 +1035,7 @@ export function DiaryCalendarSection({
                                 e.stopPropagation();
                                 openSmartEntry(selectedDateKey, hour, minute);
                               }}
-                              aria-label={`Um ${timeLabel} Uhr eintragen`}
+                              aria-label={tr(`Um ${timeLabel} Uhr eintragen`, `Add at ${timeLabel}`)}
                               className={`rounded-md px-2 py-0.5 text-[11px] font-medium text-[var(--brand)] hover:bg-[var(--brand-soft)] inline-flex items-center gap-1 transition ${
                                 isFocused
                                   ? "opacity-100 bg-[var(--brand-soft)]"
@@ -1015,7 +1043,7 @@ export function DiaryCalendarSection({
                               }`}
                             >
                               <Plus className="w-3 h-3" />
-                              <span>Eintragen</span>
+                              <span>{tr("Eintragen", "Add")}</span>
                             </button>
                           </div>
                         )}
@@ -1029,7 +1057,7 @@ export function DiaryCalendarSection({
         </div>
       )}
 
-      {/* WOCHENANSICHT ALS AUFGESCHLAGENE BUCH-DOPPELSEITE (LINKS MO–MI | RECHTS DO–SO) */}
+      {/* WEEK VIEW AS AN OPEN BOOK DOUBLE PAGE (LEFT MON–WED | RIGHT THU–SUN) */}
       {subView === "week" && (
         <div className="flex flex-col gap-3">
           <div className="card p-3 flex flex-wrap items-center justify-between gap-2">
@@ -1037,26 +1065,28 @@ export function DiaryCalendarSection({
               <button
                 type="button"
                 onClick={() => setSelectedDateKey(addDays(selectedDateKey, -7))}
-                aria-label="Vorherige Woche"
+                aria-label={tr("Vorherige Woche", "Previous week")}
                 className="rounded-lg p-2 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <div>
                 <div className="text-sm font-bold">
-                  KW {weekNumber} · {formatShortDayDe(weekDays[0].dateKey)} –{" "}
-                  {formatShortDayDe(weekDays[6].dateKey)}
+                  {tr(`KW ${weekNumber}`, `Week ${weekNumber}`)} · {formatShortDay(weekDays[0].dateKey, locale)} –{" "}
+                  {formatShortDay(weekDays[6].dateKey, locale)}
                 </div>
                 <div className="text-[11px] text-[var(--text-muted)]">
-                  {weekStats.headacheDays} KS-Tage · {weekStats.acuteMedDays} Akutmed.-Tage ·{" "}
-                  {weekStats.episodeCount} Attacke(n)
-                  {weekStats.episodeCount > 0 ? ` · Ø ${weekStats.avgPeak}/10` : ""}
+                  {tr(
+                    `${weekStats.headacheDays} KS-Tage · ${weekStats.acuteMedDays} Akutmed.-Tage · ${weekStats.episodeCount} Attacke(n)`,
+                    `${weekStats.headacheDays} headache days · ${weekStats.acuteMedDays} acute med days · ${weekStats.episodeCount} attack(s)`
+                  )}
+                  {weekStats.episodeCount > 0 ? tr(` · Ø ${weekStats.avgPeak}/10`, ` · avg ${weekStats.avgPeak}/10`) : ""}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedDateKey(addDays(selectedDateKey, 7))}
-                aria-label="Nächste Woche"
+                aria-label={tr("Nächste Woche", "Next week")}
                 className="rounded-lg p-2 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -1068,7 +1098,7 @@ export function DiaryCalendarSection({
               onClick={jumpToToday}
               className="rounded-lg px-2.5 py-1 text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
             >
-              Diese Woche
+              {tr("Diese Woche", "This week")}
             </button>
           </div>
 
@@ -1083,34 +1113,34 @@ export function DiaryCalendarSection({
         </div>
       )}
 
-      {/* MONATSANSICHT (DMKG-KALENDER) */}
+      {/* MONTH VIEW (DMKG CALENDAR) */}
       {subView === "month" && (
         <section className="card p-3.5 sm:p-5 flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              aria-label="Vorheriger Monat"
+              aria-label={tr("Vorheriger Monat", "Previous month")}
               className="rounded-lg p-2 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2">
               <h3 className="text-sm sm:text-base font-bold capitalize">
-                {formatMonthTitleDe(monthCursor.year, monthCursor.month)}
+                {formatMonthTitle(monthCursor.year, monthCursor.month, locale)}
               </h3>
               <button
                 type="button"
                 onClick={jumpToToday}
                 className="rounded-lg px-2 py-0.5 text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] text-[var(--text-muted)] hover:text-[var(--text)]"
               >
-                Heute
+                {tr("Heute", "Today")}
               </button>
             </div>
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              aria-label="Nächster Monat"
+              aria-label={tr("Nächster Monat", "Next month")}
               className="rounded-lg p-2 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
             >
               <ChevronRight className="w-4 h-4" />
@@ -1119,7 +1149,7 @@ export function DiaryCalendarSection({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Kopfschmerztage</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr("Kopfschmerztage", "Headache days")}</div>
               <div className="text-base font-bold">{monthStats.headacheDays}</div>
             </div>
             <div
@@ -1128,7 +1158,7 @@ export function DiaryCalendarSection({
               }`}
             >
               <div className="text-[10px] text-[var(--text-muted)] flex items-center justify-between gap-1">
-                <span>Akutmed.-Tage</span>
+                <span>{tr("Akutmed.-Tage", "Acute med days")}</span>
                 {monthStats.mohWarn && (
                   <AlertTriangle className="w-3 h-3 text-amber-400" />
                 )}
@@ -1136,16 +1166,19 @@ export function DiaryCalendarSection({
               <div className="text-base font-bold">
                 {monthStats.acuteMedDays}
                 <span className="text-[10px] font-normal text-[var(--text-muted)] ml-1">
-                  (T:{monthStats.triptanComboDays} · E:{monthStats.simpleAnalgesicDays})
+                  {tr(
+                    `(T:${monthStats.triptanComboDays} · E:${monthStats.simpleAnalgesicDays})`,
+                    `(T:${monthStats.triptanComboDays} · S:${monthStats.simpleAnalgesicDays})`
+                  )}
                 </span>
               </div>
             </div>
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Attacken</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr("Attacken", "Attacks")}</div>
               <div className="text-base font-bold">{monthStats.episodeCount}</div>
             </div>
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Ø / Max NRS</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr("Ø / Max NRS", "Avg / Max NRS")}</div>
               <div className="text-base font-bold">
                 {monthStats.episodeCount > 0
                   ? `${monthStats.avgPeak} / ${monthStats.maxPeak}`
@@ -1155,7 +1188,7 @@ export function DiaryCalendarSection({
           </div>
 
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[var(--text-muted)]">
-            {WEEKDAYS_SHORT.map((wd) => (
+            {weekdayShort.map((wd) => (
               <div key={wd} className="py-0.5">
                 {wd}
               </div>
@@ -1167,7 +1200,7 @@ export function DiaryCalendarSection({
               const isSelected = selectedDateKey === cell.dateKey;
               const isToday = todayKey === cell.dateKey;
               const pain = cell.bucket?.maxPain ?? 0;
-              const painColor = pain > 0 ? getPainLevelInfo(pain).color : null;
+              const painColor = pain > 0 ? getPainLevelInfoLoc(pain, locale).color : null;
 
               return (
                 <button
@@ -1234,35 +1267,35 @@ export function DiaryCalendarSection({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)] pt-1">
-            <span>Klick = Tagesansicht · Doppelklick = direkt eintragen</span>
+            <span>{tr("Klick = Tagesansicht · Doppelklick = direkt eintragen", "Click = day view · Double-click = add directly")}</span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
-              Akutmed.
+              {tr("Akutmed.", "Acute med")}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-teal-400 inline-block" />
-              Prophylaxe
+              {tr("Prophylaxe", "Prophylaxis")}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-              Hilfe
+              {tr("Hilfe", "Relief")}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-violet-400 inline-block" />
-              Auslöser/Ern.
+              {tr("Auslöser/Ern.", "Trigger/nutr.")}
             </span>
           </div>
         </section>
       )}
 
-      {/* JAHRESANSICHT (12 MINI-MONATE FÜR SAISON- & LANGZEITMUSTER) */}
+      {/* YEAR VIEW (12 MINI-MONTHS FOR SEASONAL & LONG-TERM PATTERNS) */}
       {subView === "year" && (
         <section className="card p-3.5 sm:p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setYearCursor((y) => y - 1)}
-              aria-label="Vorheriges Jahr"
+              aria-label={tr("Vorheriges Jahr", "Previous year")}
               className="rounded-lg p-2 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -1275,36 +1308,36 @@ export function DiaryCalendarSection({
                   onClick={jumpToToday}
                   className="rounded-lg px-2 py-0.5 text-[11px] font-medium bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] text-[var(--text-muted)] hover:text-[var(--text)]"
                 >
-                  Aktuelles Jahr
+                  {tr("Aktuelles Jahr", "Current year")}
                 </button>
               )}
             </div>
             <button
               type="button"
               onClick={() => setYearCursor((y) => y + 1)}
-              aria-label="Nächstes Jahr"
+              aria-label={tr("Nächstes Jahr", "Next year")}
               className="rounded-lg p-2 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Jahres-Bilanz */}
+          {/* Year overview */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Kopfschmerztage ({yearCursor})</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr(`Kopfschmerztage (${yearCursor})`, `Headache days (${yearCursor})`)}</div>
               <div className="text-base font-bold">{yearStats.headacheDays}</div>
             </div>
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Akutmed.-Tage</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr("Akutmed.-Tage", "Acute med days")}</div>
               <div className="text-base font-bold">{yearStats.acuteMedDays}</div>
             </div>
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Attacken gesamt</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr("Attacken gesamt", "Attacks total")}</div>
               <div className="text-base font-bold">{yearStats.episodeCount}</div>
             </div>
             <div className="card-elevated px-2.5 py-2">
-              <div className="text-[10px] text-[var(--text-muted)]">Ø / Max NRS</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{tr("Ø / Max NRS", "Avg / Max NRS")}</div>
               <div className="text-base font-bold">
                 {yearStats.episodeCount > 0
                   ? `${yearStats.avgPeak} / ${yearStats.maxPeak}`
@@ -1313,7 +1346,7 @@ export function DiaryCalendarSection({
             </div>
           </div>
 
-          {/* 12 Mini-Monate (1 Spalte Handy, 2 Tablet, 3 Desktop) */}
+          {/* 12 mini-months (1 column mobile, 2 tablet, 3 desktop) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {yearMonths.map((m) => (
               <div
@@ -1333,13 +1366,13 @@ export function DiaryCalendarSection({
                   </button>
                   <span className="text-[10px] text-[var(--text-muted)]">
                     {m.headacheDays > 0
-                      ? `${m.headacheDays} KS · ${m.acuteMedDays} Med.`
-                      : "schmerzfrei"}
+                      ? tr(`${m.headacheDays} KS · ${m.acuteMedDays} Med.`, `${m.headacheDays} HD · ${m.acuteMedDays} med.`)
+                      : tr("schmerzfrei", "pain-free")}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-7 gap-0.5 text-center text-[9px] text-[var(--text-muted)]">
-                  {WEEKDAYS_SHORT.map((wd) => (
+                  {weekdayShort.map((wd) => (
                     <span key={wd}>{wd[0]}</span>
                   ))}
                 </div>
@@ -1350,15 +1383,20 @@ export function DiaryCalendarSection({
                       return <div key={d.dateKey} className="aspect-square" />;
                     }
                     const painColor =
-                      d.maxPain > 0 ? getPainLevelInfo(d.maxPain).color : null;
+                      d.maxPain > 0 ? getPainLevelInfoLoc(d.maxPain, locale).color : null;
                     const isToday = d.dateKey === todayKey;
                     return (
                       <button
                         key={d.dateKey}
                         type="button"
-                        title={`${formatShortDayDe(d.dateKey)}${
-                          d.maxPain > 0 ? `: Max ${d.maxPain}/10` : ": schmerzfrei"
-                        }${d.hasAcuteMed ? " · Akutmed." : ""}`}
+                        title={tr(
+                          `${formatShortDay(d.dateKey, locale)}${
+                            d.maxPain > 0 ? `: Max ${d.maxPain}/10` : ": schmerzfrei"
+                          }${d.hasAcuteMed ? " · Akutmed." : ""}`,
+                          `${formatShortDay(d.dateKey, locale)}${
+                            d.maxPain > 0 ? `: Max ${d.maxPain}/10` : ": pain-free"
+                          }${d.hasAcuteMed ? " · acute med" : ""}`
+                        )}
                         onClick={() => {
                           setSelectedDateKey(d.dateKey);
                           onChangeSubView("day");
@@ -1393,22 +1431,23 @@ export function DiaryCalendarSection({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
-            <span>Klick auf Monat = Monatsansicht · Klick auf Tag = Tageskalender</span>
+            <span>{tr("Klick auf Monat = Monatsansicht · Klick auf Tag = Tageskalender", "Click a month = month view · Click a day = day calendar")}</span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
-              Akutmedikation
+              {tr("Akutmedikation", "Acute medication")}
             </span>
           </div>
         </section>
       )}
 
-      {/* INTELLIGENTER, MINIMALER SCHRITT-ASSISTENT */}
+      {/* SMART, MINIMAL STEP ASSISTANT */}
       <SmartDiaryEntryDialog
         open={Boolean(smartEntry)}
         dateKey={smartEntry?.dateKey ?? selectedDateKey}
         initialHour={smartEntry?.hour ?? 10}
         initialMinute={smartEntry?.minute ?? 0}
         tags={tags}
+        prefillTags={prefillTags}
         onClose={() => setSmartEntry(null)}
         onSaved={onRefreshAll}
         onTagCreated={onTagCreated}

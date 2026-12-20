@@ -12,6 +12,8 @@ import {
   insertContextEvents,
 } from "@/lib/episodes-service";
 import { fetchAndStoreWeatherSnapshot, reverseGeocodeLabel } from "@/lib/weather";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const eventItemSchema = z.object({
   tagId: z.string().nullable().optional(),
@@ -31,7 +33,7 @@ const createEpisodeSchema = z.object({
   intensity: z.number().int().min(1).max(10).default(5),
   regions: z.array(z.string()).default([]),
   regionLevels: z.record(z.string(), z.number().int().min(1).max(10)).optional(),
-  symptoms: z.array(z.string().max(40)).max(20).default([]),
+  symptoms: z.array(z.string().max(64)).max(20).default([]),
   impairment: z.enum(["none", "mild", "severe"]).nullable().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
@@ -42,9 +44,13 @@ const createEpisodeSchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
@@ -62,16 +68,24 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = createEpisodeSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben" },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben", "Invalid input"),
+      },
       { status: 400 }
     );
   }
@@ -85,7 +99,11 @@ export async function POST(req: Request) {
     if (existingActive) {
       return NextResponse.json(
         {
-          error: "Es läuft bereits eine aktive Kopfschmerz-Episode.",
+          error: translate(
+            locale,
+            "Es läuft bereits eine aktive Kopfschmerz-Episode.",
+            "There is already an active headache episode."
+          ),
           activeEpisode: existingActive,
         },
         { status: 409 }
@@ -99,7 +117,7 @@ export async function POST(req: Request) {
   if (!locationLabel && lat != null && lon != null) {
     if (parsed.data.latitude != null && parsed.data.longitude != null) {
       locationLabel =
-        (await reverseGeocodeLabel(lat, lon)) ??
+        (await reverseGeocodeLabel(lat, lon, locale)) ??
         `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
     } else {
       locationLabel =

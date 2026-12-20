@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "@/lib/i18n";
+import { useI18n, type Locale } from "@/lib/i18n";
 import {
   ShieldCheck,
   Stethoscope,
@@ -30,8 +30,8 @@ interface ActivityLogItem {
 
 type LogFilter = "all" | "doctor" | "security" | "diary";
 
-function fmtDateTimeSec(iso: string): string {
-  return new Date(iso).toLocaleString("de-DE", {
+function fmtDateTimeSec(iso: string, locale: Locale): string {
+  return new Date(iso).toLocaleString(locale === "en" ? "en-GB" : "de-DE", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -41,7 +41,7 @@ function fmtDateTimeSec(iso: string): string {
   });
 }
 
-function formatDetailValue(key: string, val: unknown): string {
+function formatDetailValue(key: string, val: unknown, locale: Locale): string {
   if (val == null) return "–";
   if (key === "pdfGroesseBytes" && typeof val === "number") {
     return `${(val / 1024).toFixed(1)} KB`;
@@ -56,7 +56,7 @@ function formatDetailValue(key: string, val: unknown): string {
   ) {
     const d = new Date(val);
     if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleString("de-DE", {
+      return d.toLocaleString(locale === "en" ? "en-GB" : "de-DE", {
         day: "2-digit",
         month: "2-digit",
         year: "2-digit",
@@ -92,8 +92,29 @@ const DETAIL_KEY_LABELS: Record<string, string> = {
   reason: "Grund",
 };
 
+const DETAIL_KEY_LABELS_EN: Record<string, string> = {
+  geraet: "Device / Browser",
+  freigabe: "Share",
+  label: "Label",
+  zeitraumVon: "Viewed from",
+  zeitraumBis: "Viewed until",
+  episodenAngezeigt: "Episodes shown",
+  episoden: "Episodes in PDF",
+  kopfschmerztage: "Headache days",
+  medikamententage: "Acute medication days",
+  ueberlagerungen: "Overlaps",
+  pdfGroesseBytes: "PDF size",
+  accessNumber: "Access no.",
+  rangeDaysLimit: "Range limit",
+  expiresAt: "Valid until",
+  intensity: "Pain intensity",
+  location: "Location",
+  elevationM: "Altitude (m a.s.l.)",
+  reason: "Reason",
+};
+
 export function ActivityLogPanel() {
-  const { t } = useTranslations();
+  const { tr, locale } = useI18n();
   const [filter, setFilter] = useState<LogFilter>(() => {
     if (typeof window === "undefined") return "all";
     try {
@@ -107,7 +128,7 @@ export function ActivityLogPanel() {
         return saved;
       }
     } catch {
-      // ignorieren
+      // ignore
     }
     return "all";
   });
@@ -136,7 +157,7 @@ export function ActivityLogPanel() {
     try {
       localStorage.setItem("kopf_log_filter", filter);
     } catch {
-      // ignorieren
+      // ignore
     }
     loadLogs(filter);
   }, [filter, loadLogs]);
@@ -152,10 +173,10 @@ export function ActivityLogPanel() {
           <ShieldCheck className="w-5 h-5 text-[var(--brand)] shrink-0 mt-0.5" />
           <div>
             <h3 className="text-sm font-bold">
-              Aktivitäts- & Arzt-Zugriffsprotokoll
+              {tr("Aktivitäts- & Arzt-Zugriffsprotokoll", "Activity & doctor access log")}
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Lückenloses Audit-Log aller Aktionen – besonders detailliert für jeden Arzt-Link-Aufruf, PIN-Versuch, betrachteten Zeitraum und PDF-Download (inkl. IP & Gerät).
+              {tr("Lückenloses Audit-Log aller Aktionen – besonders detailliert für jeden Arzt-Link-Aufruf, PIN-Versuch, betrachteten Zeitraum und PDF-Download (inkl. IP & Gerät).", "Complete audit log of all actions – especially detailed for every doctor-link access, PIN attempt, viewed period and PDF download (incl. IP & device).")}
             </p>
           </div>
         </div>
@@ -167,7 +188,7 @@ export function ActivityLogPanel() {
             className="rounded-lg px-2.5 py-1.5 text-xs bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)] inline-flex items-center gap-1"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Neu laden</span>
+            <span>{tr("Neu laden", "Reload")}</span>
           </button>
           <a
             href={`/api/activity-logs?filter=${encodeURIComponent(filter)}&format=csv&limit=500`}
@@ -179,19 +200,24 @@ export function ActivityLogPanel() {
         </div>
       </div>
 
-      {/* Filter-Tabs */}
+      {/* Filter tabs */}
       <div className="flex flex-wrap items-center gap-1.5">
         {(
           [
-            { id: "all", label: `Alle (${counts.total})` },
-            { id: "doctor", label: `Arzt-Zugriffe (${counts.doctor})` },
+            { id: "all", label: tr(`Alle (${counts.total})`, `All (${counts.total})`) },
+            { id: "doctor", label: tr(`Arzt-Zugriffe (${counts.doctor})`, `Doctor access (${counts.doctor})`) },
             {
               id: "security",
-              label: `Sicherheit & Logins${
-                counts.warnings > 0 ? ` · ${counts.warnings} Warn.` : ""
-              }`,
+              label: tr(
+                `Sicherheit & Logins${
+                  counts.warnings > 0 ? ` · ${counts.warnings} Warn.` : ""
+                }`,
+                `Security & logins${
+                  counts.warnings > 0 ? ` · ${counts.warnings} warn.` : ""
+                }`
+              ),
             },
-            { id: "diary", label: "Tagebuch" },
+            { id: "diary", label: tr("Tagebuch", "Diary") },
           ] as Array<{ id: LogFilter; label: string }>
         ).map((tab) => (
           <button
@@ -209,14 +235,14 @@ export function ActivityLogPanel() {
         ))}
       </div>
 
-      {/* Log-Liste */}
+      {/* Log list */}
       {loading ? (
         <div className="py-6 text-center text-xs text-[var(--text-muted)]">
-          Lade Protokoll…
+          {tr("Lade Protokoll…", "Loading log…")}
         </div>
       ) : logs.length === 0 ? (
         <div className="rounded-xl p-5 bg-[var(--surface-elevated)] text-center text-xs text-[var(--text-muted)]">
-          Keine Protokolleinträge in dieser Kategorie.
+          {tr("Keine Protokolleinträge in dieser Kategorie.", "No log entries in this category.")}
         </div>
       ) : (
         <div className="flex flex-col gap-2 max-h-[520px] overflow-y-auto pr-1">
@@ -247,12 +273,12 @@ export function ActivityLogPanel() {
                     {isWarning ? (
                       <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
                         <AlertTriangle className="w-3 h-3" />
-                        WARNUNG
+                        {tr("WARNUNG", "WARNING")}
                       </span>
                     ) : isDoctor ? (
                       <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">
                         <Stethoscope className="w-3 h-3" />
-                        ARZT-ZUGRIFF
+                        {tr("ARZT-ZUGRIFF", "DOCTOR ACCESS")}
                       </span>
                     ) : (
                       <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] uppercase">
@@ -265,14 +291,14 @@ export function ActivityLogPanel() {
                   </div>
 
                   <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
-                    {fmtDateTimeSec(entry.createdAt)}
+                    {fmtDateTimeSec(entry.createdAt, locale)}
                   </span>
                 </div>
 
-                {/* Akteur, IP, Gerät & Action-Code */}
+                {/* Actor, IP, device & action code */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                    <span>Akteur: {entry.actorLabel}</span>
+                    <span>{tr("Akteur:", "Actor:")} {entry.actorLabel}</span>
                     {entry.ipAddress && (
                       <span className="inline-flex items-center gap-1">
                         <Globe className="w-3 h-3" />
@@ -294,7 +320,7 @@ export function ActivityLogPanel() {
                       onClick={() => toggleExpand(entry.id)}
                       className="inline-flex items-center gap-0.5 text-[var(--brand)] hover:underline"
                     >
-                      <span>{isExpanded ? "Weniger" : "Details"}</span>
+                      <span>{isExpanded ? tr("Weniger", "Less") : "Details"}</span>
                       {isExpanded ? (
                         <ChevronUp className="w-3 h-3" />
                       ) : (
@@ -304,7 +330,7 @@ export function ActivityLogPanel() {
                   )}
                 </div>
 
-                {/* Detaillierte Metadaten (bei Arzt-Zugriffen standardmäßig aufgeklappt!) */}
+                {/* Detailed metadata (expanded by default for doctor access!) */}
                 {isExpanded && (detailEntries.length > 0 || entry.userAgent) && (
                   <div className="mt-1 pt-2 border-t border-[var(--border)]/70 flex flex-col gap-1 text-[11px]">
                     {detailEntries.length > 0 && (
@@ -314,10 +340,10 @@ export function ActivityLogPanel() {
                           .map(([k, v]) => (
                             <span key={k}>
                               <span className="text-[var(--text-muted)]">
-                                {DETAIL_KEY_LABELS[k] ?? k}:{" "}
+                                {tr(DETAIL_KEY_LABELS[k] ?? k, DETAIL_KEY_LABELS_EN[k] ?? k)}:{" "}
                               </span>
                               <strong className="text-[var(--text)]">
-                                {formatDetailValue(k, v)}
+                                {formatDetailValue(k, v, locale)}
                               </strong>
                             </span>
                           ))}

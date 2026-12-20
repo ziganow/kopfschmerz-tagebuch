@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  LOCALE_COOKIE_NAME,
   LOCALE_LABELS,
   LOCALE_STORAGE_KEY,
   normalizeLocale,
@@ -19,6 +20,12 @@ import {
   type Locale,
 } from "./types";
 import { TRANSLATIONS, type TranslationKey } from "./translations";
+
+/** Mirrors the active locale into a cookie so server routes can localize responses. */
+function persistLocaleCookie(locale: Locale) {
+  if (typeof document === "undefined") return;
+  document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; path=/; max-age=31536000; samesite=lax`;
+}
 
 interface I18nContextValue {
   locale: Locale;
@@ -62,6 +69,7 @@ export function I18nProvider({
     }
     const detected = detectInitialLocale();
     setLocaleState(detected);
+    persistLocaleCookie(detected);
     if (typeof document !== "undefined") {
       document.documentElement.lang = detected;
     }
@@ -75,6 +83,7 @@ export function I18nProvider({
     } catch {
       // Ignore blocked storage
     }
+    persistLocaleCookie(safe);
     if (typeof document !== "undefined") {
       document.documentElement.lang = safe;
     }
@@ -167,6 +176,7 @@ export function LanguageToggle({
 
 /** Icon-based theme toggle for Light / Dark / System. */
 export function ThemeToggle({ compact = false }: { compact?: boolean } = {}) {
+  const { tr } = useI18n();
   const [theme, setTheme] = useState<"light" | "dark" | "system">("system");
 
   useEffect(() => {
@@ -199,17 +209,17 @@ export function ThemeToggle({ compact = false }: { compact?: boolean } = {}) {
   }> = [
     {
       id: "light",
-      label: "Hell",
+      label: tr("Hell", "Light"),
       icon: <Sun className="w-4 h-4" />,
     },
     {
       id: "dark",
-      label: "Dunkel",
+      label: tr("Dunkel", "Dark"),
       icon: <Moon className="w-4 h-4" />,
     },
     {
       id: "system",
-      label: "System",
+      label: tr("System", "System"),
       icon: <Monitor className="w-4 h-4" />,
     },
   ];

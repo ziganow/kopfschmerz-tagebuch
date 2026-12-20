@@ -16,7 +16,7 @@ Der KI-Agent wertet deine aggregierten klinischen Daten aus und ordnet mögliche
 | **Google Gemini / Anthropic Claude / OpenAI (ChatGPT)** | **AES-256-GCM-verschlüsselte Keys** + automatische **Cloud-Anonymisierung** | Dein API-Key wird verschlüsselt in PostgreSQL gespeichert und nie im Klartext an den Browser zurückgesendet. Bei aktivierter Cloud-Anonymisierung *(Standard)* werden Patientenname, Geburtsdatum und exakte GPS-Orte vor dem Versand automatisch entfernt. |
 
 ### Analyse ausführen & verstehen (unter „Auswertung“)
-1. **Datenbasis wählen:** Entscheide vor dem Start zwischen **Aktiver Zeitraum** (nur der aktuell gewählte Chart-Zeitraum) oder **Alle Daten (gesamte DB)** — inklusive aller 7 Wetter-Basisraten, Höhe ü. NN, Trigger, 24h-Tageszeit, Kopfbereiche, Begleitsymptome, Langzeit-Prophylaxe und 2h-Wirkung.
+1. **Datenbasis wählen:** Entscheide vor dem Start zwischen **Aktiver Zeitraum** (nur der aktuell gewählte Chart-Zeitraum) oder **Alle Daten (gesamte DB)** — inklusive aller 7 Wetter-Basisraten (mitsamt Wetter-Vorlauf 1–3 Tage & Trefferquote), Höhe ü. NN, Trigger, 24h-Tageszeit, Kopfbereiche, Begleitsymptome, Langzeit-Prophylaxe und 2h-Wirkung.
 2. **Optionale Fokus-Frage:** Stelle bei Bedarf eine konkrete Frage, z. B. *„Wirkt Aimovig in Woche 4 schwächer als in Woche 1–3?“* oder *„Wie schneidet medizinisches Cannabis im Vergleich zu Ibuprofen ab?“*.
 3. **Ergebnisse mit Bias-Check:**
    - Absteigend sortierte Hypothesen mit **kalibrierter Wahrscheinlichkeit (%)** und Evidenzstärke,

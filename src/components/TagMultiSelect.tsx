@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Plus, Check, Pill, ShieldPlus, HeartHandshake, Utensils, Sparkles } from "lucide-react";
 import type { TagDto } from "@/lib/client-types";
-import { TAG_CATEGORY_LABELS, type TagCategory } from "@/lib/constants";
+import { useI18n, getTagCategoryLabelLoc, translateTagNameLoc } from "@/lib/i18n";
+import { type TagCategory } from "@/lib/constants";
 
 export interface SelectedTagItem {
   tagId: string;
@@ -28,6 +29,53 @@ const CATEGORY_ICONS: Record<TagCategory, React.ReactNode> = {
   trigger: <Sparkles className="w-4 h-4 text-violet-400" />,
 };
 
+const ALL_TAG_CATEGORIES: TagCategory[] = [
+  "medication",
+  "prophylaxis",
+  "relief",
+  "nutrition",
+  "trigger",
+];
+
+/**
+ * Builds the pre-selection for the diary wizard when the "prefillTags"
+ * preference is enabled: the top-N tags by usage count plus the top-N most
+ * recently used ones (optionally restricted to the given categories). The
+ * patient can still deselect each entry.
+ */
+export function buildPrefilledTagSelection(
+  tags: TagDto[],
+  categories: TagCategory[] = ALL_TAG_CATEGORIES,
+  maxPerBucket = 3
+): SelectedTagItem[] {
+  const pool = tags.filter((t) => !t.archived && categories.includes(t.category));
+  const byUsage = [...pool]
+    .filter((t) => t.usageCount > 0)
+    .sort((a, b) => b.usageCount - a.usageCount)
+    .slice(0, maxPerBucket);
+  const byRecent = [...pool]
+    .filter((t) => t.lastUsedAt != null)
+    .sort(
+      (a, b) =>
+        new Date(b.lastUsedAt as string).getTime() -
+        new Date(a.lastUsedAt as string).getTime()
+    )
+    .slice(0, maxPerBucket);
+  const merged: TagDto[] = [];
+  const seen = new Set<string>();
+  for (const tag of [...byUsage, ...byRecent]) {
+    if (seen.has(tag.id)) continue;
+    seen.add(tag.id);
+    merged.push(tag);
+  }
+  return merged.map((tag) => ({
+    tagId: tag.id,
+    category: tag.category,
+    label: tag.name,
+    dosage: tag.defaultDosage,
+  }));
+}
+
 export function TagMultiSelect({
   tags,
   selected,
@@ -35,6 +83,7 @@ export function TagMultiSelect({
   onTagCreated,
   categories = ["medication", "prophylaxis", "relief", "nutrition", "trigger"],
 }: TagMultiSelectProps) {
+  const { tr, locale } = useI18n();
   const [addingCat, setAddingCat] = useState<TagCategory | null>(null);
   const [newName, setNewName] = useState("");
   const [newDosage, setNewDosage] = useState("");
@@ -121,11 +170,11 @@ export function TagMultiSelect({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-semibold">
                 {CATEGORY_ICONS[cat]}
-                <span>{TAG_CATEGORY_LABELS[cat]}</span>
+                <span>{getTagCategoryLabelLoc(cat, locale)}</span>
               </div>
               {selectedInCat.length > 0 && (
                 <span className="text-xs text-[var(--brand)] font-medium">
-                  {selectedInCat.length} gewählt
+                  {tr(`${selectedInCat.length} gewählt`, `${selectedInCat.length} selected`)}
                 </span>
               )}
             </div>
@@ -146,7 +195,7 @@ export function TagMultiSelect({
                     }`}
                   >
                     {active && <Check className="w-3.5 h-3.5 text-[var(--brand)]" />}
-                    <span>{tag.name}</span>
+                    <span>{translateTagNameLoc(tag.name, locale)}</span>
                     {tag.defaultDosage && (
                       <span className="opacity-65 text-[11px]">
                         {tag.defaultDosage}
@@ -160,23 +209,23 @@ export function TagMultiSelect({
                   </button>
                 );
               })}
-
-              {/* + Neu hinzufügen */}
-              {addingCat !== cat && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddingCat(cat);
-                    setNewName("");
-                    setNewDosage("");
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium border border-dashed border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--brand)] transition"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Neu</span>
-                </button>
-              )}
             </div>
+
+            {/* Prominent action so a custom entry can be created right where you log. */}
+            {addingCat !== cat && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingCat(cat);
+                  setNewName("");
+                  setNewDosage("");
+                }}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold border-2 border-dashed border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--brand)] hover:text-[var(--brand)] transition"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{tr("Neuen Eintrag hinzufügen", "Add a new entry")}</span>
+              </button>
+            )}
 
             {/* Inline-Eingabe für neues Element */}
             {addingCat === cat && (
@@ -187,14 +236,14 @@ export function TagMultiSelect({
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder={
                     cat === "medication"
-                      ? "z. B. Rizatriptan"
+                      ? tr("z. B. Rizatriptan", "e.g. Rizatriptan")
                       : cat === "prophylaxis"
-                      ? "z. B. Magnesium / Betablocker"
+                      ? tr("z. B. Magnesium / Betablocker", "e.g. Magnesium / Beta-blocker")
                       : cat === "relief"
-                      ? "z. B. Akupressur / Pfefferminzöl"
+                      ? tr("z. B. Akupressur / Pfefferminzöl", "e.g. Acupressure / Peppermint oil")
                       : cat === "nutrition"
-                      ? "z. B. Rotwein"
-                      : "z. B. Menstruation / Stressabfall"
+                      ? tr("z. B. Rotwein", "e.g. Red wine")
+                      : tr("z. B. Menstruation / Stressabfall", "e.g. Menstruation / Let-down")
                   }
                   className="flex-1 min-w-[140px] rounded-lg px-2.5 py-1.5 text-sm bg-[var(--surface)] border border-[var(--border)] focus:outline-none focus:border-[var(--brand)]"
                   autoFocus
@@ -213,7 +262,7 @@ export function TagMultiSelect({
                     type="text"
                     value={newDosage}
                     onChange={(e) => setNewDosage(e.target.value)}
-                    placeholder="Dosis (optional)"
+                    placeholder={tr("Dosis (optional)", "Dosage (optional)")}
                     className="w-28 rounded-lg px-2.5 py-1.5 text-sm bg-[var(--surface)] border border-[var(--border)] focus:outline-none focus:border-[var(--brand)]"
                   />
                 )}
@@ -223,14 +272,14 @@ export function TagMultiSelect({
                   onClick={() => handleCreate(cat)}
                   className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[var(--brand)] text-slate-950 disabled:opacity-50"
                 >
-                  {savingNew ? "…" : "Hinzufügen"}
+                  {savingNew ? "…" : tr("Hinzufügen", "Add")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setAddingCat(null)}
                   className="rounded-lg px-2 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
                 >
-                  Abbrechen
+                  {tr("Abbrechen", "Cancel")}
                 </button>
               </div>
             )}
@@ -257,12 +306,12 @@ export function TagMultiSelect({
                       key={item.tagId}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] px-2.5 py-1 text-xs"
                     >
-                      <span className="font-medium">{item.label}:</span>
+                      <span className="font-medium">{translateTagNameLoc(item.label, locale)}:</span>
                       <input
                         type="text"
                         value={item.dosage ?? ""}
                         onChange={(e) => updateDosage(item.tagId, e.target.value)}
-                        placeholder="z. B. 5 mg / 2 Züge"
+                        placeholder={tr("z. B. 5 mg / 2 Züge", "e.g. 5 mg / 2 puffs")}
                         className="w-24 bg-transparent border-b border-[var(--border)] focus:border-[var(--brand)] focus:outline-none text-xs py-0.5"
                       />
                     </div>

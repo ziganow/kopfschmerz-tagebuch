@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AI_PROVIDER_PRESETS, type AiProviderId } from "@/lib/ai-providers";
+import { useI18n } from "@/lib/i18n";
 
 interface StoredAiConfig {
   provider: AiProviderId;
@@ -28,6 +29,7 @@ interface StoredAiConfig {
 const PROVIDER_ORDER: AiProviderId[] = ["ollama", "gemini", "anthropic", "openai"];
 
 export function AiSettingsCard() {
+  const { tr } = useI18n();
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [provider, setProvider] = useState<AiProviderId>("ollama");
@@ -72,6 +74,7 @@ export function AiSettingsCard() {
   }, []);
 
   const preset = AI_PROVIDER_PRESETS[provider];
+  const presetLabel = tr(preset.shortLabel, preset.shortLabelEn);
 
   function handleSelectProvider(next: AiProviderId) {
     setProvider(next);
@@ -117,13 +120,16 @@ export function AiSettingsCard() {
       } else {
         setStatus({
           kind: "error",
-          text: data.message || data.error || "Verbindung fehlgeschlagen.",
+          text: data.message || data.error || tr("Verbindung fehlgeschlagen.", "Connection failed."),
         });
       }
     } catch {
       setStatus({
         kind: "error",
-        text: "Verbindungstest konnte nicht ausgeführt werden.",
+        text: tr(
+          "Verbindungstest konnte nicht ausgeführt werden.",
+          "The connection test could not be performed."
+        ),
       });
     } finally {
       setTesting(false);
@@ -150,7 +156,7 @@ export function AiSettingsCard() {
       if (!res.ok) {
         setStatus({
           kind: "error",
-          text: data.error || "Speichern fehlgeschlagen.",
+          text: data.error || tr("Speichern fehlgeschlagen.", "Saving failed."),
         });
         return;
       }
@@ -161,10 +167,16 @@ export function AiSettingsCard() {
       setApiKeyInput("");
       setStatus({
         kind: "ok",
-        text: `KI-Agent gespeichert (${preset.shortLabel} · ${data.config.model}). Du kannst jetzt in der Auswertung Kausalitätsberichte anfordern.`,
+        text: tr(
+          `KI-Agent gespeichert (${presetLabel} · ${data.config.model}). Du kannst jetzt in der Auswertung Kausalitätsberichte anfordern.`,
+          `AI agent saved (${presetLabel} · ${data.config.model}). You can now request causality reports in the analysis.`
+        ),
       });
     } catch {
-      setStatus({ kind: "error", text: "Netzwerkfehler beim Speichern." });
+      setStatus({
+        kind: "error",
+        text: tr("Netzwerkfehler beim Speichern.", "Network error while saving."),
+      });
     } finally {
       setSaving(false);
     }
@@ -190,7 +202,13 @@ export function AiSettingsCard() {
         setHasStoredKey(false);
         setApiKeyPreview(null);
         setConfigured(Boolean(data.configured));
-        setStatus({ kind: "ok", text: "Gespeicherter API-Key wurde entfernt." });
+        setStatus({
+          kind: "ok",
+          text: tr(
+            "Gespeicherter API-Key wurde entfernt.",
+            "The stored API key has been removed."
+          ),
+        });
       }
     } finally {
       setSaving(false);
@@ -206,10 +224,16 @@ export function AiSettingsCard() {
           <BrainCircuit className="w-5 h-5 text-[var(--brand)] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <h3 className="text-sm font-bold">
-              KI-Kausalitäts-Agent (Ollama · Gemini · Anthropic · ChatGPT)
+              {tr(
+                "KI-Kausalitäts-Agent (Ollama · Gemini · Anthropic · ChatGPT)",
+                "AI causality agent (Ollama · Gemini · Anthropic · ChatGPT)"
+              )}
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Verbinde ein lokales Ollama-Modell oder einen Cloud-API-Key, um in der Auswertung auf Anfrage eine neurologische Kausalitätsanalyse sortiert nach Wahrscheinlichkeit zu erhalten.
+              {tr(
+                "Verbinde ein lokales Ollama-Modell oder einen Cloud-API-Key, um in der Auswertung auf Anfrage eine neurologische Kausalitätsanalyse sortiert nach Wahrscheinlichkeit zu erhalten.",
+                "Connect a local Ollama model or a cloud API key to request, in the analysis view, a neurological causality analysis sorted by likelihood."
+              )}
             </p>
           </div>
         </div>
@@ -221,12 +245,14 @@ export function AiSettingsCard() {
                 : "bg-slate-500/15 border-slate-500/30 text-[var(--text-muted)]"
             }`}
           >
-            {configured ? "Verbunden / bereit" : "Noch nicht eingerichtet"}
+            {configured
+              ? tr("Verbunden / bereit", "Connected / ready")
+              : tr("Noch nicht eingerichtet", "Not set up yet")}
           </span>
         )}
       </div>
 
-      {/* 4 Anbieter-Auswahl */}
+      {/* 4 provider selection */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {PROVIDER_ORDER.map((id) => {
           const p = AI_PROVIDER_PRESETS[id];
@@ -249,23 +275,28 @@ export function AiSettingsCard() {
                   <Cloud className="w-4 h-4 text-sky-400" />
                 )}
                 <span className="text-[10px] rounded-full px-1.5 py-0.5 bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)]">
-                  {p.isLocal ? "Lokal" : "API-Key"}
+                  {p.isLocal ? tr("Lokal", "Local") : "API-Key"}
                 </span>
               </div>
-              <div className="text-xs font-bold leading-tight">{p.shortLabel}</div>
+              <div className="text-xs font-bold leading-tight">
+                {tr(p.shortLabel, p.shortLabelEn)}
+              </div>
             </button>
           );
         })}
       </div>
 
       <form onSubmit={handleSave} className="flex flex-col gap-3">
-        {/* Ollama oder OpenAI Base-URL */}
+        {/* Ollama or OpenAI base URL */}
         {(provider === "ollama" || provider === "openai") && (
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] text-[var(--text-muted)] font-medium">
               {provider === "ollama"
-                ? "Ollama Server-URL"
-                : "API Base-URL (Standard: OpenAI, optional auch LM Studio / OpenRouter)"}
+                ? tr("Ollama Server-URL", "Ollama server URL")
+                : tr(
+                    "API Base-URL (Standard: OpenAI, optional auch LM Studio / OpenRouter)",
+                    "API base URL (default: OpenAI, optionally also LM Studio / OpenRouter)"
+                  )}
             </label>
             <input
               type="url"
@@ -281,27 +312,35 @@ export function AiSettingsCard() {
                   onClick={() => setBaseUrl("http://host.docker.internal:11434")}
                   className="rounded-lg px-2 py-1 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60"
                 >
-                  Docker/OrbStack-Host (host.docker.internal:11434)
+                  {tr(
+                    "Docker/OrbStack-Host (host.docker.internal:11434)",
+                    "Docker/OrbStack host (host.docker.internal:11434)"
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setBaseUrl("http://127.0.0.1:11434")}
                   className="rounded-lg px-2 py-1 bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--brand)]/60"
                 >
-                  Lokal (127.0.0.1:11434)
+                  {tr("Lokal (127.0.0.1:11434)", "Local (127.0.0.1:11434)")}
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* API-Key Feld (nur bei Cloud-Anbietern) */}
+        {/* API key field (cloud providers only) */}
         {preset.requiresApiKey && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[11px] text-[var(--text-muted)] font-medium inline-flex items-center gap-1">
                 <KeyRound className="w-3.5 h-3.5" />
-                <span>{preset.shortLabel} API-Key (AES-256-GCM verschlüsselt gespeichert)</span>
+                <span>
+                  {tr(
+                    `${presetLabel} API-Key (AES-256-GCM verschlüsselt gespeichert)`,
+                    `${presetLabel} API key (stored encrypted with AES-256-GCM)`
+                  )}
+                </span>
               </label>
               {keyBelongsToSelectedProvider && (
                 <button
@@ -311,7 +350,7 @@ export function AiSettingsCard() {
                   className="text-[11px] text-red-400 hover:underline inline-flex items-center gap-1"
                 >
                   <Trash2 className="w-3 h-3" />
-                  Key entfernen
+                  {tr("Key entfernen", "Remove key")}
                 </button>
               )}
             </div>
@@ -322,21 +361,30 @@ export function AiSettingsCard() {
               onChange={(e) => setApiKeyInput(e.target.value)}
               placeholder={
                 keyBelongsToSelectedProvider
-                  ? `Gespeichert (${apiKeyPreview}) – leer lassen zum Beibehalten oder neu eingeben`
-                  : preset.keyPlaceholder
+                  ? tr(
+                      `Gespeichert (${apiKeyPreview}) – leer lassen zum Beibehalten oder neu eingeben`,
+                      `Saved (${apiKeyPreview}) – leave empty to keep or enter a new key`
+                    )
+                  : tr(preset.keyPlaceholder, preset.keyPlaceholderEn)
               }
               className="rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--border)] font-mono"
             />
           </div>
         )}
 
-        {/* Modell-Auswahl */}
+        {/* Model selection */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="flex flex-col gap-1">
             <label className="text-[11px] text-[var(--text-muted)] font-medium">
               {provider === "ollama" && ollamaModels.length > 0
-                ? `Installierte Ollama-Modelle (${ollamaModels.length})`
-                : "Empfohlene Modelle (Schnellauswahl)"}
+                ? tr(
+                    `Installierte Ollama-Modelle (${ollamaModels.length})`,
+                    `Installed Ollama models (${ollamaModels.length})`
+                  )
+                : tr(
+                    "Empfohlene Modelle (Schnellauswahl)",
+                    "Recommended models (quick select)"
+                  )}
             </label>
             <select
               value={
@@ -362,15 +410,17 @@ export function AiSettingsCard() {
                   ))
                 : preset.suggestedModels.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label}
+                      {tr(m.label, m.labelEn)}
                     </option>
                   ))}
-              <option value="__custom__">Eigenes Modell (rechts eintragen)</option>
+              <option value="__custom__">
+                {tr("Eigenes Modell (rechts eintragen)", "Custom model (enter on the right)")}
+              </option>
             </select>
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-[11px] text-[var(--text-muted)] font-medium">
-              Aktiver Modellname
+              {tr("Aktiver Modellname", "Active model name")}
             </label>
             <input
               type="text"
@@ -383,7 +433,7 @@ export function AiSettingsCard() {
           </div>
         </div>
 
-        {/* Datenschutz / Anonymisierung bei Cloud-Anbietern */}
+        {/* Privacy / anonymisation for cloud providers */}
         {!preset.isLocal ? (
           <label className="flex items-start gap-2.5 rounded-xl p-3 bg-sky-500/10 border border-sky-500/30 cursor-pointer text-xs">
             <input
@@ -395,10 +445,20 @@ export function AiSettingsCard() {
             <div className="min-w-0">
               <div className="font-semibold text-sky-300 inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Automatische Datenschutz-Anonymisierung aktiv (empfohlen)</span>
+                <span>
+                  {tr(
+                    "Automatische Datenschutz-Anonymisierung aktiv (empfohlen)",
+                    "Automatic privacy anonymisation active (recommended)"
+                  )}
+                </span>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                Entfernt vor dem Senden an {preset.shortLabel} automatisch deinen Namen, Geburtsdatum sowie exakte Ortsnamen & GPS-Koordinaten. Es werden nur medizinische Verlaufs-, Wetter- und Höhenwerte übertragen.
+                {tr("Entfernt vor dem Senden an", "Before sending to")}{" "}
+                {presetLabel}{" "}
+                {tr(
+                  "automatisch deinen Namen, Geburtsdatum sowie exakte Ortsnamen & GPS-Koordinaten. Es werden nur medizinische Verlaufs-, Wetter- und Höhenwerte übertragen.",
+                  "automatically removes your name, date of birth and exact place names & GPS coordinates. Only medical history, weather and altitude values are transmitted."
+                )}
               </p>
             </div>
           </label>
@@ -406,16 +466,23 @@ export function AiSettingsCard() {
           <div className="rounded-xl p-3 bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-200 flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <strong>100 % lokal & privat:</strong> Mit Ollama verlassen deine Kopfschmerzdaten niemals dein eigenes Gerät / Heimnetz. {preset.docsHint}
+              <strong>{tr("100 % lokal & privat:", "100 % local & private:")}</strong>{" "}
+              {tr(
+                "Mit Ollama verlassen deine Kopfschmerzdaten niemals dein eigenes Gerät / Heimnetz.",
+                "With Ollama, your headache data never leaves your own device / home network."
+              )}{" "}
+              {tr(preset.docsHint, preset.docsHintEn)}
             </div>
           </div>
         )}
 
         {!preset.isLocal && (
-          <p className="text-[11px] text-[var(--text-muted)]">{preset.docsHint}</p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {tr(preset.docsHint, preset.docsHintEn)}
+          </p>
         )}
 
-        {/* Aktionen */}
+        {/* Actions */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="button"
@@ -430,8 +497,8 @@ export function AiSettingsCard() {
             )}
             <span>
               {provider === "ollama"
-                ? "Verbindung testen & Modelle laden"
-                : "Verbindung testen"}
+                ? tr("Verbindung testen & Modelle laden", "Test connection & load models")
+                : tr("Verbindung testen", "Test connection")}
             </span>
           </button>
 
@@ -441,7 +508,7 @@ export function AiSettingsCard() {
             className="rounded-xl px-4 py-2 text-xs font-semibold bg-[var(--brand)] text-slate-950 hover:opacity-95 transition inline-flex items-center gap-1.5 disabled:opacity-60"
           >
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>KI-Einstellungen speichern</span>
+            <span>{tr("KI-Einstellungen speichern", "Save AI settings")}</span>
           </button>
         </div>
 

@@ -23,7 +23,8 @@ import {
   parseAiCausalityResponse,
   type AiCausalityReport,
 } from "@/lib/ai-agent";
-import { normalizeLocale } from "@/lib/i18n/types";
+import { normalizeLocale, translate } from "@/lib/i18n/types";
+import { getRequestLocale } from "@/lib/i18n/server";
 
 const analyzeSchema = z.object({
   shareToken: z.string().optional(),
@@ -57,6 +58,7 @@ function serializeReportRow(row: typeof aiReports.$inferSelect) {
 }
 
 export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const { searchParams } = new URL(req.url);
   const shareToken = searchParams.get("shareToken") ?? undefined;
 
@@ -67,7 +69,13 @@ export async function GET(req: Request) {
     const doctorCtx = await getActiveDoctorShare(shareToken);
     if (!doctorCtx) {
       return NextResponse.json(
-        { error: "Arzt-Sitzung ungültig oder abgelaufen." },
+        {
+          error: translate(
+            locale,
+            "Arzt-Sitzung ungültig oder abgelaufen.",
+            "Doctor session invalid or expired."
+          ),
+        },
         { status: 401 }
       );
     }
@@ -75,8 +83,11 @@ export async function GET(req: Request) {
     if (!perms.allowAiAnalysis) {
       return NextResponse.json(
         {
-          error:
+          error: translate(
+            locale,
             "Der Zugriff auf die KI-Kausalitätsanalyse wurde für diese Freigabe vom Patienten deaktiviert.",
+            "Access to the AI causality analysis has been disabled for this share by the patient."
+          ),
           blockedByPermissions: true,
         },
         { status: 403 }
@@ -87,7 +98,10 @@ export async function GET(req: Request) {
   } else {
     const me = await getCurrentUser();
     if (!me) {
-      return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+      return NextResponse.json(
+        { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+        { status: 401 }
+      );
     }
     targetUserId = me.id;
   }
@@ -148,11 +162,16 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const body = await req.json().catch(() => ({}));
   const parsed = analyzeSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Anfrage." },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Anfrage.", "Invalid request."),
+      },
       { status: 400 }
     );
   }
@@ -168,7 +187,13 @@ export async function POST(req: Request) {
     doctorCtx = await getActiveDoctorShare(parsed.data.shareToken);
     if (!doctorCtx) {
       return NextResponse.json(
-        { error: "Arzt-Sitzung ungültig oder abgelaufen." },
+        {
+          error: translate(
+            locale,
+            "Arzt-Sitzung ungültig oder abgelaufen.",
+            "Doctor session invalid or expired."
+          ),
+        },
         { status: 401 }
       );
     }
@@ -176,8 +201,11 @@ export async function POST(req: Request) {
     if (!doctorPerms.allowAiAnalysis) {
       return NextResponse.json(
         {
-          error:
+          error: translate(
+            locale,
             "Der Zugriff auf die KI-Kausalitätsanalyse wurde für diese Freigabe vom Patienten deaktiviert.",
+            "Access to the AI causality analysis has been disabled for this share by the patient."
+          ),
         },
         { status: 403 }
       );
@@ -187,7 +215,10 @@ export async function POST(req: Request) {
   } else {
     patientUser = await getCurrentUser();
     if (!patientUser) {
-      return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+      return NextResponse.json(
+        { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+        { status: 401 }
+      );
     }
     targetUserId = patientUser.id;
   }
@@ -203,8 +234,16 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: doctorCtx
-          ? "Der Patient hat noch keinen KI-Anbieter (Ollama / API-Key) in seinen Einstellungen verbunden."
-          : "Kein KI-Anbieter eingerichtet. Bitte unter Einstellungen → KI-Kausalitäts-Agent entweder lokales Ollama oder einen API-Key (Gemini, Anthropic, OpenAI) verbinden.",
+          ? translate(
+              locale,
+              "Der Patient hat noch keinen KI-Anbieter (Ollama / API-Key) in seinen Einstellungen verbunden.",
+              "The patient has not yet connected an AI provider (Ollama / API key) in their settings."
+            )
+          : translate(
+              locale,
+              "Kein KI-Anbieter eingerichtet. Bitte unter Einstellungen → KI-Kausalitäts-Agent entweder lokales Ollama oder einen API-Key (Gemini, Anthropic, OpenAI) verbinden.",
+              "No AI provider configured. Under Settings → AI causality agent, connect either local Ollama or an API key (Gemini, Anthropic, OpenAI)."
+            ),
       },
       { status: 400 }
     );
@@ -216,8 +255,16 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: doctorCtx
-          ? `Für ${preset.shortLabel} ist beim Patienten noch kein API-Key hinterlegt.`
-          : `Für ${preset.shortLabel} ist noch kein API-Key hinterlegt. Bitte in den Einstellungen speichern.`,
+          ? translate(
+              locale,
+              `Für ${preset.shortLabel} ist beim Patienten noch kein API-Key hinterlegt.`,
+              `No API key is stored for ${preset.shortLabel} on the patient's side yet.`
+            )
+          : translate(
+              locale,
+              `Für ${preset.shortLabel} ist noch kein API-Key hinterlegt. Bitte in den Einstellungen speichern.`,
+              `No API key is stored for ${preset.shortLabel} yet. Please save it in the settings.`
+            ),
       },
       { status: 400 }
     );
@@ -255,8 +302,11 @@ export async function POST(req: Request) {
     if (candidates.length === 0) {
       return NextResponse.json(
         {
-          error:
+          error: translate(
+            locale,
             "In der Datenbank sind noch keine Episoden oder Einträge gespeichert.",
+            "No episodes or entries have been stored in the database yet."
+          ),
         },
         { status: 400 }
       );
@@ -296,14 +346,17 @@ export async function POST(req: Request) {
   if (analytics.episodes.length === 0 && analytics.events.length === 0) {
     return NextResponse.json(
       {
-        error:
+        error: translate(
+          locale,
           "Im gewählten Zeitraum sind keine Episoden oder Einträge vorhanden. Bitte einen größeren Zeitraum wählen.",
+          "There are no episodes or entries in the selected period. Please choose a larger period."
+        ),
       },
       { status: 400 }
     );
   }
 
-  const locale = normalizeLocale(parsed.data.locale, "de");
+  const aiLocale = normalizeLocale(parsed.data.locale ?? locale, locale);
   // Bei Arzt-Abfrage ohne Standort-Freigabe immer anonymisieren, damit keine Ortsnamen im Prompt landen
   const anonymize =
     (!preset.isLocal && cfg.anonymizeCloudData) ||
@@ -311,7 +364,7 @@ export async function POST(req: Request) {
   const userPrompt = buildClinicalPromptPayload(analytics, {
     anonymize,
     customQuestion: parsed.data.customQuestion,
-    locale,
+    locale: aiLocale,
   });
 
   let completion;
@@ -320,23 +373,25 @@ export async function POST(req: Request) {
       {
         provider: cfg.provider,
         model: cfg.model,
-        baseUrl: normalizeBaseUrl(cfg.provider, cfg.baseUrl),
+        baseUrl: normalizeBaseUrl(cfg.provider, cfg.baseUrl, aiLocale),
         apiKey,
       },
-      getNeurologySystemPrompt(locale),
+      getNeurologySystemPrompt(aiLocale),
       userPrompt
     );
   } catch (err) {
     const msg =
       err instanceof Error
         ? err.message
-        : locale === "en"
-        ? "AI request failed."
-        : "KI-Abfrage fehlgeschlagen.";
+        : translate(
+            aiLocale,
+            "KI-Abfrage fehlgeschlagen.",
+            "AI request failed."
+          );
     return NextResponse.json({ error: msg }, { status: 502 });
   }
 
-  const report = parseAiCausalityResponse(completion.content, locale);
+  const report = parseAiCausalityResponse(completion.content, aiLocale);
   const reportId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
 
@@ -414,15 +469,22 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
   if (!id) {
-    return NextResponse.json({ error: "Berichts-ID fehlt." }, { status: 400 });
+    return NextResponse.json(
+      { error: translate(locale, "Berichts-ID fehlt.", "Report ID is missing.") },
+      { status: 400 }
+    );
   }
 
   const db = await getDb();

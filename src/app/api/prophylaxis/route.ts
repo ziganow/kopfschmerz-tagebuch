@@ -6,27 +6,58 @@ import { getDb } from "@/db";
 import { prophylaxisDoses, prophylaxisPlans } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/audit";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate, type Locale } from "@/lib/i18n/types";
 
-const createPlanSchema = z.object({
-  kind: z.literal("plan").optional().default("plan"),
-  name: z.string().trim().min(2, "Bitte Namen des Medikaments angeben").max(100),
-  category: z
-    .enum(["cgrp_injection", "oral_daily", "botox", "infusion", "supplement", "other"])
-    .default("cgrp_injection"),
-  dosage: z.string().trim().max(50).nullable().optional(),
-  intervalDays: z.number().int().min(1).max(365).nullable().optional(),
-  intervalLabel: z.string().trim().max(60).nullable().optional(),
-  startedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Startdatum bitte im Format JJJJ-MM-TT"),
-  endedAt: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enddatum bitte im Format JJJJ-MM-TT")
-    .nullable()
-    .optional(),
-  notes: z.string().trim().max(500).nullable().optional(),
-  logInitialDose: z.boolean().optional().default(false),
-  initialDoseAt: z.string().datetime().optional(),
-  injectionSite: z.string().trim().max(60).nullable().optional(),
-});
+function makeCreatePlanSchema(locale: Locale) {
+  return z.object({
+    kind: z.literal("plan").optional().default("plan"),
+    name: z
+      .string()
+      .trim()
+      .min(
+        2,
+        translate(
+          locale,
+          "Bitte Namen des Medikaments angeben",
+          "Please enter the medication name"
+        )
+      )
+      .max(100),
+    category: z
+      .enum(["cgrp_injection", "oral_daily", "botox", "infusion", "supplement", "other"])
+      .default("cgrp_injection"),
+    dosage: z.string().trim().max(50).nullable().optional(),
+    intervalDays: z.number().int().min(1).max(365).nullable().optional(),
+    intervalLabel: z.string().trim().max(60).nullable().optional(),
+    startedAt: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}$/,
+        translate(
+          locale,
+          "Startdatum bitte im Format JJJJ-MM-TT",
+          "Please enter start date in YYYY-MM-DD format"
+        )
+      ),
+    endedAt: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}$/,
+        translate(
+          locale,
+          "Enddatum bitte im Format JJJJ-MM-TT",
+          "Please enter end date in YYYY-MM-DD format"
+        )
+      )
+      .nullable()
+      .optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+    logInitialDose: z.boolean().optional().default(false),
+    initialDoseAt: z.string().datetime().optional(),
+    injectionSite: z.string().trim().max(60).nullable().optional(),
+  });
+}
 
 const createDoseSchema = z.object({
   kind: z.literal("dose"),
@@ -70,10 +101,14 @@ function computeDueInfo(
   };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const db = await getDb();
@@ -134,9 +169,13 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
@@ -148,7 +187,11 @@ export async function POST(req: Request) {
     const parsed = createDoseSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Ungültige Dosis-Angaben." },
+        {
+          error:
+            parsed.error.issues[0]?.message ??
+            translate(locale, "Ungültige Dosis-Angaben.", "Invalid dose details."),
+        },
         { status: 400 }
       );
     }
@@ -166,7 +209,13 @@ export async function POST(req: Request) {
 
     if (!plan) {
       return NextResponse.json(
-        { error: "Langzeit-Therapie nicht gefunden." },
+        {
+          error: translate(
+            locale,
+            "Langzeit-Therapie nicht gefunden.",
+            "Long-term therapy not found."
+          ),
+        },
         { status: 404 }
       );
     }
@@ -206,10 +255,14 @@ export async function POST(req: Request) {
   }
 
   // Fall B: Neuen Langzeit-Prophylaxe-Plan anlegen
-  const parsed = createPlanSchema.safeParse(body);
+  const parsed = makeCreatePlanSchema(locale).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben." },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben.", "Invalid input."),
+      },
       { status: 400 }
     );
   }
@@ -267,16 +320,24 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => null);
   const parsed = updatePlanSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben." },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Eingaben.", "Invalid input."),
+      },
       { status: 400 }
     );
   }
@@ -295,7 +356,13 @@ export async function PATCH(req: Request) {
 
   if (!existing) {
     return NextResponse.json(
-      { error: "Langzeit-Therapie nicht gefunden." },
+      {
+        error: translate(
+          locale,
+          "Langzeit-Therapie nicht gefunden.",
+          "Long-term therapy not found."
+        ),
+      },
       { status: 404 }
     );
   }
@@ -330,9 +397,13 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const locale = getRequestLocale(req);
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const { searchParams } = new URL(req.url);
@@ -358,5 +429,8 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  return NextResponse.json({ error: "ID fehlt." }, { status: 400 });
+  return NextResponse.json(
+    { error: translate(locale, "ID fehlt.", "ID is missing.") },
+    { status: 400 }
+  );
 }

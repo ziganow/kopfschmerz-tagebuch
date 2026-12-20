@@ -1,7 +1,6 @@
 "use client";
 
-import { getPainLevelInfo } from "@/lib/constants";
-import { useTranslations } from "@/lib/i18n";
+import { getPainLevelInfoLoc, useI18n } from "@/lib/i18n";
 
 interface PainSliderProps {
   value: number;
@@ -18,7 +17,7 @@ export function PainSlider({
   max = 10,
   label,
 }: PainSliderProps) {
-  const { t } = useTranslations();
+  const { t, locale } = useI18n();
 
   const QUICK_STOPS = [
     { val: 0, label: t("pain.levels.none") },
@@ -30,7 +29,7 @@ export function PainSlider({
   ];
 
   const displayLabel = label ?? t("pain.intensity");
-  const info = getPainLevelInfo(value);
+  const info = getPainLevelInfoLoc(value, locale);
   const stops = QUICK_STOPS.filter((s) => s.val >= min && s.val <= max);
 
   return (
@@ -90,7 +89,7 @@ export function PainSlider({
       >
         {stops.map((stop) => {
           const active = value === stop.val;
-          const stopInfo = getPainLevelInfo(stop.val);
+          const stopInfo = getPainLevelInfoLoc(stop.val, locale);
           return (
             <button
               key={stop.val}

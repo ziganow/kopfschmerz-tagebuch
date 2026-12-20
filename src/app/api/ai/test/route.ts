@@ -10,6 +10,8 @@ import {
   testAiProviderConnection,
   type AiProviderId,
 } from "@/lib/ai-providers";
+import { getRequestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/types";
 
 const testSchema = z.object({
   provider: z.enum(["ollama", "gemini", "anthropic", "openai"]).optional(),
@@ -19,16 +21,24 @@ const testSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const locale = getRequestLocale(req);
   const me = await getCurrentUser();
   if (!me) {
-    return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
+    return NextResponse.json(
+      { error: translate(locale, "Nicht angemeldet.", "Not signed in.") },
+      { status: 401 }
+    );
   }
 
   const body = await req.json().catch(() => ({}));
   const parsed = testSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Ungültige Testdaten." },
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          translate(locale, "Ungültige Testdaten.", "Invalid test data."),
+      },
       { status: 400 }
     );
   }
@@ -57,12 +67,15 @@ export async function POST(req: Request) {
       ? decryptSecret(existing.apiKeyEncrypted)
       : null);
 
-  const result = await testAiProviderConnection({
-    provider,
-    model,
-    baseUrl,
-    apiKey,
-  });
+  const result = await testAiProviderConnection(
+    {
+      provider,
+      model,
+      baseUrl,
+      apiKey,
+    },
+    locale
+  );
 
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }

@@ -16,7 +16,7 @@ The AI Agent evaluates your structured clinical summary and ranks candidate trig
 | **Google Gemini / Anthropic Claude / OpenAI (ChatGPT)** | **AES-256-GCM encrypted keys** + automatic **Cloud Anonymization** | API keys are encrypted in PostgreSQL and never returned to the browser in plaintext. With Cloud Anonymization enabled *(default)*, patient name, birth date, and exact GPS locations are stripped before transmission. |
 
 ### Running & Interpreting an Analysis (under “Analytics”)
-1. **Choose Scope:** Select either **Active Range** (just the currently viewed chart window) or **Full Database** (all historical logs — including all 7 weather base rates, altitude, triggers, 24h circadian patterns, head regions, associated symptoms, long-term prophylaxis, and 2h efficacy).
+1. **Choose Scope:** Select either **Active Range** (just the currently viewed chart window) or **Full Database** (all historical logs — including all 7 weather base rates along with the weather lead time (1–3 days) & hit rate, altitude, triggers, 24h circadian patterns, head regions, associated symptoms, long-term prophylaxis, and 2h efficacy).
 2. **Optional Focus Question:** Ask a targeted question such as *“Is Aimovig losing efficacy in week 4 compared to weeks 1–3?”* or *“How does Medical Cannabis compare to Ibuprofen at 2 hours?”*.
 3. **Calibrated Output & Bias Check:**
    - Ranked hypotheses with **calibrated probabilities (%)** and strength of evidence,
