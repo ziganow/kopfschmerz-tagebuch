@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Lock, MapPin, ShieldCheck } from "lucide-react";
 import type { UserProfile } from "@/lib/client-types";
-import { LanguageToggle, ThemeToggle, useI18n } from "@/lib/i18n";
+import { formatDateTimeLoc, LanguageToggle, ThemeToggle, useI18n } from "@/lib/i18n";
+import { APP_BUILD_DATE, APP_VERSION } from "@/lib/app-info";
 import { ViewHelpButton } from "./ViewHelpButton";
 import { BrandLogo } from "./BrandLogo";
 
@@ -13,7 +14,7 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -98,7 +99,7 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
   }
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4">
+    <div className="min-h-dvh flex flex-col items-center justify-center gap-4 p-4">
       <div className="card w-full max-w-md p-6 sm:p-8 shadow-2xl">
         <div className="flex items-start justify-between gap-2 mb-6">
           <div className="flex items-center gap-3 min-w-0">
@@ -254,6 +255,12 @@ export function AuthGate({ initialized, onAuthenticated }: AuthGateProps) {
           </button>
         </form>
       </div>
+      <p className="text-[11px] text-[var(--text-muted)] text-center">
+        {tr("Version", "Version")} {APP_VERSION}
+        {APP_BUILD_DATE
+          ? ` · ${tr("Build", "Build")} ${formatDateTimeLoc(APP_BUILD_DATE, locale)}`
+          : ""}
+      </p>
     </div>
   );
 }

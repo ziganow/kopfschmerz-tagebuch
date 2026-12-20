@@ -20,6 +20,7 @@ import {
 import type { TagDto, UserProfile } from "@/lib/client-types";
 import { requestBrowserLocation } from "@/lib/client-types";
 import { formatDateTimeLoc, translateTagNameLoc, useI18n } from "@/lib/i18n";
+import { APP_BUILD_DATE, APP_VERSION } from "@/lib/app-info";
 import type { HistoryDisplayMode, ViewMode } from "@/lib/preferences";
 import {
   DEFAULT_DOCTOR_PERMISSIONS,
@@ -1122,6 +1123,17 @@ export function SettingsView({
           )}
         </section>
       )}
+
+      {/* ABOUT: VERSION & BUILD */}
+      <section className="card p-5 flex flex-col gap-1">
+        <h3 className="text-sm font-bold">{tr("Über die App", "About the app")}</h3>
+        <p className="text-xs text-[var(--text-muted)]">
+          {tr("Version", "Version")} {APP_VERSION}
+          {APP_BUILD_DATE
+            ? ` · ${tr("Build", "Build")} ${formatDateTimeLoc(APP_BUILD_DATE, locale)}`
+            : ""}
+        </p>
+      </section>
     </div>
   );
 }
